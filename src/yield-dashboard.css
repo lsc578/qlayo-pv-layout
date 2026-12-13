@@ -1,0 +1,39 @@
+.yield-dashboard{position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;padding:16px 18px;overflow:auto;background:var(--pv-background);color:var(--pv-text)}
+.yield-dash-section{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--pv-border);border-radius:8px;background:var(--pv-surface)}
+.yield-dash-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.yield-dash-heading h2{display:flex;align-items:center;gap:7px;margin:0;font-size:14px;font-weight:600}
+.yield-dash-heading h2 .ui-icon{width:17px;height:17px;color:var(--pv-accent)}
+.yield-dash-heading>span{font-size:11px;color:var(--pv-text-secondary)}
+.yield-chart-legend{display:flex;align-items:center;gap:14px;font-size:10px;color:var(--pv-text-secondary)}
+.yield-chart-legend span{display:inline-flex;align-items:center;gap:5px}
+.yield-chart-legend i{width:11px;height:11px;border-radius:2px;display:inline-block}
+.yield-chart-legend i.is-raw{background:var(--pv-text-secondary);opacity:.55}
+.yield-chart-legend i.is-corrected{background:var(--pv-accent)}
+.yield-chart-unit{margin-left:auto;font-style:normal}
+.yield-chart{display:block;width:100%;height:auto;max-height:250px}
+.yield-chart-grid{stroke:var(--pv-border);stroke-width:1}
+.yield-chart-axis{fill:var(--pv-text-secondary);font-size:10px}
+.yield-chart-value{fill:var(--pv-text);font-size:10px;font-weight:600}
+.yield-chart-bar.is-raw{fill:var(--pv-text-secondary);opacity:.45}
+.yield-chart-bar.is-corrected{fill:var(--pv-accent)}
+.yield-chart-bar.is-generation{fill:var(--pv-success)}
+.yield-dash-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,.75fr);gap:12px;align-items:start}
+.yield-dash-footnote{margin:0;font-size:11px;color:var(--pv-text-secondary)}
+.yield-degradation{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--pv-text-secondary)}
+.yield-degradation input{width:58px;height:27px;padding:0 5px;border:1px solid var(--pv-border);border-radius:4px;background:var(--pv-surface-secondary);color:var(--pv-text);font-size:11px;text-align:right}
+.yield-degradation input:focus{outline:none;border-color:var(--pv-accent)}
+.yield-degradation small{font-size:10px}
+.yield-lifetime-table{border:1px solid var(--pv-border);border-radius:6px;overflow:hidden}
+.yield-lifetime-head,.yield-lifetime-row,.yield-lifetime-total{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:6px;padding:5px 9px;font-size:11px}
+.yield-lifetime-head{background:var(--pv-surface-secondary);font-size:10px;color:var(--pv-text-secondary)}
+.yield-lifetime-head span:not(:first-child),.yield-lifetime-row strong,.yield-lifetime-row span:not(:first-child),.yield-lifetime-total strong{text-align:right}
+.yield-lifetime-body{max-height:430px;overflow:auto}
+.yield-lifetime-row{border-top:1px solid var(--pv-border)}
+.yield-lifetime-row strong{font-weight:600}
+.yield-lifetime-total{border-top:1px dashed var(--pv-border);background:color-mix(in srgb,var(--pv-accent) 8%,var(--pv-surface));font-weight:600}
+.yield-lifetime-total strong{font-size:14px;color:var(--pv-accent)}
+.yield-lifetime-total span:last-child{text-align:left;font-size:10px;color:var(--pv-text-secondary)}
+@media(max-width:900px){
+ .yield-dash-columns{grid-template-columns:1fr}
+ .yield-dashboard{padding:10px}
+}

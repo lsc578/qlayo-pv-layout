@@ -1,0 +1,83 @@
+.electrical-panel{padding:10px 0 18px;color:var(--pv-text)}
+.electrical-panel .element-heading{margin-bottom:6px}
+.electrical-intro{margin:0 0 14px;font-size:12px;line-height:1.5;color:var(--pv-text-secondary)}
+.electrical-section{padding:12px 0;border-top:1px solid var(--pv-border)}
+.electrical-section:first-of-type{border-top:0}
+.electrical-section h3{display:flex;align-items:center;gap:7px;margin:0 0 10px;font-size:12px;font-weight:600;color:var(--pv-text)}
+.electrical-section h3 .ui-icon{width:17px;height:17px;color:var(--pv-text-secondary)}
+.electrical-capacity{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-surface-secondary)}
+.electrical-capacity-label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--pv-text-secondary)}
+.electrical-capacity-label .ui-icon{width:17px;height:17px}
+.electrical-capacity strong{font-size:18px;font-weight:600;color:var(--pv-text)}
+.electrical-capacity strong small{font-size:11px;font-weight:400;color:var(--pv-text-secondary)}
+.electrical-hint{display:block;margin:8px 0 0;font-size:11px;line-height:1.6;color:var(--pv-text-secondary);white-space:normal;overflow-wrap:anywhere}
+.electrical-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.electrical-row .property-row{flex:1 1 170px}
+.electrical-recommend{padding:5px 8px;border:1px solid var(--pv-accent);border-radius:5px;background:transparent;color:var(--pv-accent);font-size:11px;cursor:pointer;white-space:nowrap}
+.electrical-recommend:hover:not(:disabled){background:var(--pv-accent);color:var(--pv-surface)}
+.electrical-recommend:disabled{opacity:.5;cursor:not-allowed}
+.electrical-ratio{display:flex;align-items:baseline;gap:8px;margin-top:10px;font-size:12px;color:var(--pv-text-secondary)}
+.electrical-ratio strong{font-size:16px;font-weight:600;color:var(--pv-text)}
+.electrical-ratio small{font-size:11px}
+.electrical-field{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:4px 0}
+.electrical-field-label{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--pv-text-secondary)}
+.electrical-field-label .ui-icon{width:17px;height:17px}
+.electrical-field select,.electrical-field input{min-width:0;max-width:60%;padding:6px 8px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface);color:var(--pv-text);font-size:12px}
+.electrical-field-text input{flex:1}
+.electrical-error{display:flex;align-items:center;gap:7px;margin:12px 0 0;padding:8px 10px;border:1px solid var(--pv-error);border-radius:5px;background:color-mix(in srgb,var(--pv-error) 10%,transparent);color:var(--pv-error);font-size:12px}
+.electrical-error .ui-icon{width:17px;height:17px;flex:none}
+.electrical-subhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 7px;font-size:11px;font-weight:600;color:var(--pv-text-secondary)}
+.electrical-subhead .electrical-recommend{display:inline-flex;align-items:center;gap:4px;padding:4px 7px}
+.electrical-subhead .ui-icon{width:13px;height:13px}
+.electrical-schedule-row{display:flex;align-items:center;gap:4px;min-height:32px;margin-bottom:5px}
+.electrical-schedule-index{flex:0 0 52px;font-size:11px;color:var(--pv-text-secondary);white-space:nowrap}
+.electrical-schedule-input{display:flex;align-items:center;gap:3px;flex:1 1 0;min-width:0;padding:0 4px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface)}
+/* The spec value needs more room than the quantity: 110 / 1000 / 2000 must not be clipped. */
+.electrical-schedule-input.is-power{flex:1.5 1 0;min-width:82px}
+.electrical-schedule-input.is-count{flex:0.8 1 0;min-width:52px}
+.electrical-schedule-input input{width:100%;min-width:36px;height:29px;padding:0;border:0;background:transparent;color:var(--pv-text);font-size:12px;text-align:right}
+.electrical-schedule-input input:focus{outline:none}
+.electrical-schedule-input small{font-size:10px;color:var(--pv-text-secondary);flex:none}
+.electrical-icon-button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:28px;flex:none;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--pv-text-secondary);cursor:pointer}
+.electrical-icon-button:hover:not(:disabled){border-color:var(--pv-error);color:var(--pv-error)}
+.electrical-icon-button:disabled{opacity:.5;cursor:not-allowed}
+.electrical-icon-button .ui-icon{width:15px;height:15px}
+.electrical-empty{margin:4px 0;font-size:11px;color:var(--pv-text-secondary)}
+.electrical-schedule-total{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--pv-border);font-size:11px;color:var(--pv-text-secondary)}
+.electrical-schedule-total strong{font-size:13px;font-weight:600;color:var(--pv-text)}
+.electrical-text-button{margin-top:5px;padding:0;border:0;background:transparent;color:var(--pv-accent);font-size:11px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.electrical-text-button:disabled{opacity:.5;cursor:not-allowed}
+.electrical-recommend-wide{margin-top:7px}
+.electrical-mode-switch{display:flex;gap:4px;margin:10px 0 7px;padding:2px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-surface-secondary)}
+.electrical-mode-switch button{flex:1;padding:5px 4px;border:0;border-radius:4px;background:transparent;color:var(--pv-text-secondary);font-size:11px;cursor:pointer;white-space:nowrap}
+.electrical-mode-switch button.is-active{background:var(--pv-surface);color:var(--pv-accent);font-weight:600;box-shadow:0 1px 3px rgb(0 0 0 / 8%)}
+.electrical-mode-switch button:disabled{cursor:not-allowed;opacity:.6}
+.electrical-computed{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:4px 8px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface-secondary);font-size:12px;color:var(--pv-text-secondary)}
+.electrical-computed strong{font-size:15px;font-weight:600;color:var(--pv-text)}
+.electrical-computed small{font-size:11px;font-weight:400;color:var(--pv-text-secondary)}
+.electrical-formula{margin:7px 0 0;font-size:11px;line-height:1.5;color:var(--pv-text-secondary);word-break:break-word}
+.electrical-cabinet-formula{margin:4px 0 0;padding-top:4px;border-top:1px dashed var(--pv-border);font-size:10px;line-height:1.45}
+/* Values here are typed in by hand; hide the native number spinners. */
+.electrical-panel input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.electrical-panel input[type=number]::-webkit-outer-spin-button,
+.electrical-panel input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.electrical-subhead .electrical-add-button{flex:none;white-space:nowrap;padding:4px 6px;font-size:10px;letter-spacing:0}
+.electrical-cabinet-row{display:flex;flex-direction:column;align-items:stretch;gap:3px;margin:0 0 7px;padding:6px 7px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-surface-secondary)}
+.electrical-cabinet-line{display:flex;align-items:center;gap:5px;min-height:29px}
+.electrical-cabinet-index{flex:0 0 50px;font-size:11px;color:var(--pv-text-secondary);white-space:nowrap}
+.electrical-cabinet-label{flex:0 0 52px;font-size:11px;color:var(--pv-text-secondary);white-space:nowrap}
+.electrical-cabinet-label-limit{display:flex;align-items:center;gap:3px;flex:0 0 74px}
+.electrical-cabinet-label-limit .ui-icon{width:12px;height:12px;color:var(--pv-accent)}
+.electrical-cabinet-row .electrical-schedule-input{flex:1 1 90px;min-width:70px}
+.electrical-cabinet-row .electrical-schedule-input.is-limit{flex:1 1 90px}
+.electrical-cabinet-row .electrical-schedule-input input:disabled{color:var(--pv-text-secondary);cursor:default}
+.electrical-cabinet-name{display:flex;align-items:center;flex:1 1 90px;min-width:70px;padding:0 6px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface)}
+.electrical-cabinet-name input{width:100%;min-width:0;height:29px;padding:0;border:0;background:transparent;color:var(--pv-text);font-size:11px}
+.electrical-cabinet-name input:focus{outline:none}
+.electrical-cabinet-row .electrical-schedule-input.is-invalid{border-color:var(--pv-error);background:color-mix(in srgb,var(--pv-error) 10%,transparent)}
+.electrical-cabinet-line>.ui-icon{width:15px;height:15px;flex:none;color:var(--pv-error)}
+.electrical-hint-tight{margin-top:4px}
+.electrical-schedule-total small{font-size:10px;color:var(--pv-text-secondary)}
+.electrical-schedule-total strong.is-mismatch{color:var(--pv-error)}
+.electrical-capacity-warning{display:flex;align-items:flex-start;gap:7px;margin:7px 0 0;padding:8px 9px;border:1px solid var(--pv-error);border-radius:5px;background:color-mix(in srgb,var(--pv-error) 12%,transparent);color:var(--pv-error);font-size:11px;line-height:1.5;font-weight:600}
+.electrical-capacity-warning .ui-icon{width:15px;height:15px;flex:none;margin-top:1px}

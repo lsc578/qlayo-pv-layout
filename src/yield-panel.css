@@ -1,0 +1,39 @@
+.yield-panel{padding:10px 0 18px;color:var(--pv-text)}
+.yield-cards{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.yield-card{display:flex;flex-direction:column;gap:3px;padding:8px 9px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-surface-secondary)}
+.yield-card.is-primary{border-color:var(--pv-accent);background:color-mix(in srgb,var(--pv-accent) 8%,var(--pv-surface-secondary))}
+.yield-card>span{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--pv-text-secondary)}
+.yield-card>span .ui-icon{width:13px;height:13px}
+.yield-card strong{font-size:16px;font-weight:600;color:var(--pv-text)}
+.yield-card strong small{font-size:10px;font-weight:400;color:var(--pv-text-secondary)}
+.yield-source{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface-secondary);font-size:11px}
+.yield-source>span{color:var(--pv-text-secondary)}
+.yield-source strong{color:var(--pv-text);font-weight:600;overflow-wrap:anywhere}
+.yield-source small{color:var(--pv-text-secondary)}
+.yield-actions{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.yield-reference{margin:8px 0;padding:8px;border:1px dashed var(--pv-accent);border-radius:6px;background:color-mix(in srgb,var(--pv-accent) 5%,transparent)}
+.yield-reference-title{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--pv-text)}
+.yield-reference-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 5px}
+.yield-reference-grid label{display:flex;align-items:center;gap:3px;min-width:0;padding:0 4px;border:1px solid var(--pv-border);border-radius:4px;background:var(--pv-surface)}
+.yield-reference-grid label>span{flex:0 0 22px;font-size:10px;color:var(--pv-text-secondary)}
+.yield-reference-grid input{width:100%;min-width:0;height:26px;padding:0;border:0;background:transparent;color:var(--pv-text);font-size:11px;text-align:right}
+.yield-reference-grid input:focus{outline:none}
+.yield-table{margin-top:8px;border:1px solid var(--pv-border);border-radius:6px;overflow:hidden}
+.yield-table-head,.yield-table-row,.yield-table-total{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(0,1fr) 58px;align-items:center;gap:3px;padding:3px 5px}
+.yield-table-head{background:var(--pv-surface-secondary);font-size:9px;color:var(--pv-text-secondary)}
+.yield-table-head span:nth-child(4),.yield-table-row strong,.yield-table-total strong{text-align:right}
+.yield-table-row{border-top:1px solid var(--pv-border)}
+.yield-month{font-size:10px;color:var(--pv-text-secondary);white-space:nowrap}
+.yield-input{display:flex;align-items:center;min-width:0;padding:0 3px;border:1px solid var(--pv-border);border-radius:4px;background:var(--pv-surface)}
+.yield-input.is-adjusted{border-color:var(--pv-accent);background:color-mix(in srgb,var(--pv-accent) 6%,transparent)}
+.yield-input input{width:100%;min-width:0;height:25px;padding:0;border:0;background:transparent;color:var(--pv-text);font-size:11px;text-align:right}
+.yield-input input:focus{outline:none}
+.yield-table-row strong,.yield-table-total strong{font-size:11px;font-weight:600;color:var(--pv-text)}
+.yield-table-total{border-top:1px dashed var(--pv-border);background:var(--pv-surface-secondary);font-size:9px;color:var(--pv-text-secondary)}
+.yield-pr-input{display:flex;align-items:center;gap:3px;flex:0 0 84px;padding:0 5px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface)}
+.yield-pr-input input{width:100%;min-width:0;height:29px;padding:0;border:0;background:transparent;color:var(--pv-text);font-size:12px;text-align:right}
+.yield-pr-input input:focus{outline:none}
+.yield-pr-input small{font-size:10px;color:var(--pv-text-secondary)}
+.yield-panel input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.yield-panel input[type=number]::-webkit-outer-spin-button,
+.yield-panel input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

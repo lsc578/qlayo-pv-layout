@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.desktop-stage/
+release/
+public/pdfjs/
+.env
+.env.*
+*.local
