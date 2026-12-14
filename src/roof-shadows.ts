@@ -9,18 +9,19 @@ import {layoutShadowSources,neighborRoofShadowZones,neighborShadowCasters,roofOc
 import {cross,insidePolygon} from './polygon';
 import {gableSpans,roofHeight} from './pitched-roof';
 import {pitchedShadowZones} from './pitched-shadow-zones';
-import {geographicYaw,toWorld,type RoofDesign} from './roof-project';
+import {effectiveObstacles,geographicYaw,toWorld,type RoofDesign} from './roof-project';
 import {shadowZones,type ShadowZone} from './shadow-zones';
 import type {ShadowRays,SunRay} from './solar';
 import {tx} from './i18n';
 import {CANOPY_GROUND,solarCanopyProfile} from './solar-canopy';
 /** Shadow keep-out zones on one roof, in roof coordinates. Carports have none. */
 export function roofShadowZones(r:RoofDesign,rays:readonly SunRay[],referenceHeight=0):ShadowZone[]{
- return r.carport?[]:r.pitch?pitchedShadowZones(r.roof,r.obstacles,r.pitch,geographicYaw(r),rays,referenceHeight,r.wallHeight):shadowZones(r.roof,r.obstacles,r.wallHeight,geographicYaw(r),rays,referenceHeight);
+ const objects=effectiveObstacles(r);
+ return r.carport?[]:r.pitch?pitchedShadowZones(r.roof,objects,r.pitch,geographicYaw(r),rays,referenceHeight,r.wallHeight):shadowZones(r.roof,objects,r.wallHeight,geographicYaw(r),rays,referenceHeight);
 }
 export function roofPlacementIssues(r:RoofDesign){
  const outlines=new Map(r.canopyZones?.map(z=>[z.id,{...r.roof,outline:z.outline}]));
- return detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait),a=>a.canopyZoneId?outlines.get(a.canopyZoneId):undefined);
+ return detect(r.arrays,effectiveObstacles(r),carportBoundary(r.roof,r.carport,r.layoutOptions.portrait),a=>a.canopyZoneId?outlines.get(a.canopyZoneId):undefined);
 }
 /** Conflicts on the active roof, as listed in the panel status. */
 export function activeRoofIssues(r:RoofDesign,rays:readonly SunRay[],overlapping:RoofDesign[],roofs:readonly RoofDesign[]=[]){
@@ -75,7 +76,7 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
  const samples=new Map<string,Point[][]>();
  const frontHeight=roof.pitch?PITCHED_PANEL_OFFSET:roof.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
  const hasGableParapet=roof.pitch?.kind==='gable'&&roof.wallHeight>0;
- const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable'||!!roof.canopyZones?.length||roof.obstacles.some(o=>annexParapetHeight(o.topLayout)>0);
+ const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable'||!!roof.canopyZones?.length||!!roof.ventilators?.length||effectiveObstacles(roof).some(o=>annexParapetHeight(o.topLayout)>0);
  const neighbors=useRoofOcclusion?[]:neighborShadowCasters(roof,roofs,rays);
  const zones=useRoofOcclusion?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
  for(const zone of zones){

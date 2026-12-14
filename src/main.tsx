@@ -93,6 +93,9 @@ import "./brand.css";
 import "./theme/install";
 import {ModulePicker} from './module-library-panel';
 import {NewProjectDialog,CanvasObjectMenu} from './workspace-dialogs';
+import {VentilatorDialog} from './ventilator-dialog';
+import {newVentilator, validVentilator, type RoofVentilator} from './roof-ventilator';
+import {effectiveObstacles, worldVentilator} from './roof-project';
 import {defaultSharedModule,projectDefaultModule,sameModule,type ModuleCatalogItem} from './module-library';
 import {readModuleLibrary} from './saved-module-library';
 import { ImageEditor } from './image-editor';
@@ -198,7 +201,9 @@ function App() {
   /** The add-on panel shown over the workbench (scheme, drawing sheet, rendering, photo match, electrical…). */
   const [addonOpen,setAddonOpen]=useState<string|null>(null);
   const [drawingTool,setDrawingTool]=useState<'roof'|'carport'|'obstacle'|'keepout'>('roof');
-  const [drawingIntent,setDrawingIntent]=useState<'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'|'ridge'>('create');
+  const [drawingIntent,setDrawingIntent]=useState<'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'|'ridge'|'ventilator'>('create');
+  /** Ventilator parameter dialog draft (null when closed). */
+  const [ventilatorDraft,setVentilatorDraft]=useState<{vent:RoofVentilator;editing:boolean}|null>(null);
   const [highlightedSpan,setHighlightedSpan]=useState<number|null>(null);
   const [calibration,setCalibration]=useState<{mode:'import'|'rescale';base:BaseImage}|null>(null);
   const cancelCalibration=useCallback(()=>setCalibration(null),[]);
@@ -206,7 +211,7 @@ function App() {
   const areaDrawing=imageOpen&&!!baseImage&&((drawingIntent==='create'&&(drawingTool==='roof'||drawingTool==='carport'))||drawingIntent==='reshape');
   const horizonDrawing=imageOpen&&!!baseImage&&drawingIntent==='horizon';
   const cuttingSpans=imageOpen&&!!baseImage&&drawingIntent==='cut-spans';
-  const ridgeDrawing=imageOpen&&!!baseImage&&drawingIntent==='ridge';
+  const ridgeDrawing=imageOpen&&!!baseImage&&(drawingIntent==='ridge'||drawingIntent==='ventilator');
   const [layoutAreaOpen,setLayoutAreaOpen]=useState(false);
   const [limitDrawingIndex,setLimitDrawingIndex]=useState<number>();
   const [selectedLimit,setSelectedLimit]=useState<{roofId:string;index:number}>();
@@ -801,7 +806,14 @@ function App() {
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
   },[]);
   /** Stage every roof element on the existing canvas; no object is written until confirmation. */
-  const addRegionObject=(requested:'obstacle'|'keepout'|'building')=>{
+  const addRegionObject=(requested:'obstacle'|'keepout'|'building'|'ventilator')=>{
+    if(requested==='ventilator'){
+      if(!active.pitch||active.pitch.kind!=='gable'){setFileMessage(tx('气楼需先创建双坡或连坡屋面'));return;}
+      if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current??=blankDrawingInitialView(blank);}
+      setDrawingDraft(null);setObjectDraft(null);setLayoutAreaOpen(false);setDrawingIntent('ventilator');setImageOpen(true);
+      setMode('top');setNavigationMode('select');setMeasureTool(null);setCanvasMenu(null);setDisplayOpen(false);setSunOpen(false);setOverlayOpen(false);
+      return;
+    }
     const kind=requested==='building'?'obstacle':requested;
     const prefix=requested==='building'?tx('附属建筑'):kind==='keepout'?tx('禁布区'):tx('障碍物');
     let n=1;while(obstacles.some(object=>object.name===`${prefix} ${n}`))n++;
@@ -1165,9 +1177,12 @@ function App() {
       if(!preview.skipped||preview.memberIds.length>=2)return preview;
     }catch{/* An invalid draft leaves the canvas on the last saved geometry. */}
   },[elementArrayPreview,active,inlineDrawing]);
+  // layoutRoof() already writes ventilator top panels into r.arrays; deriving them
+  // again here would duplicate both the geometry and the capacity count.
   const worldArrays=useMemo(()=>(hasSelection?roofs:[]).flatMap(r=>(objectDrawing||layoutAreaOpen||cuttingSpans||(areaDrawing&&drawingIntent==='reshape'))&&r.id===active.id?[]:r.arrays.map(a=>worldArray(a,r))),[hasSelection,roofs,objectDrawing,layoutAreaOpen,cuttingSpans,areaDrawing,drawingIntent,active.id]);
+  const worldVentilators=useMemo(()=>(hasSelection?roofs:[]).flatMap(r=>(r.ventilators??[]).map(v=>worldVentilator(v,r))),[hasSelection,roofs]);
   const ghostWorld=useMemo(()=>copyGhost&&hasSelection?worldArray({...copyGhost,id:active.id+'/'+copyGhost.id},active):undefined,[copyGhost,hasSelection,active]);
-  const worldObjects=useMemo(()=>(hasSelection?roofs:[]).flatMap(r=>(r.id===active.id&&arrayPreview?arrayPreview.obstacles:r.obstacles)
+  const worldObjects=useMemo(()=>(hasSelection?roofs:[]).flatMap(r=>(r.id===active.id&&arrayPreview?arrayPreview.obstacles:effectiveObstacles(r))
    .filter(o=>!(objectDrawing&&drawingIntent==='reshape-object'&&r.id===active.id&&o.id===objectDraft?.id)).map(o=>worldObstacle(o,r))),[hasSelection,roofs,active.id,arrayPreview,objectDrawing,drawingIntent,objectDraft?.id]);
   const sceneSites=useMemo(()=>{
     let planNum=0;
@@ -1240,6 +1255,40 @@ function App() {
     });
     setFileMessage(tx('已设置自定义屋脊线，请重新运行布置'));
   };
+  const commitVentilator=(ridge:{a:import('./domain').Point;b:import('./domain').Point})=>{
+    let index=1;
+    while((active.ventilators??[]).some(v=>v.name===tx('气楼 {0}',index)))index++;
+    setVentilatorDraft({vent:newVentilator(ridge.a,ridge.b,index),editing:false});
+  };
+  const confirmVentilator=(vent:RoofVentilator)=>{
+    const editing=ventilatorDraft?.editing;
+    setRoofs(rs=>rs.map(r=>{
+      if(r.id!==active.id)return r;
+      const list=r.ventilators??[];
+      const next=editing?list.map(v=>v.id===vent.id?vent:v):[...list,vent];
+      return {...r,ventilators:next,previous:null,layoutSignature:''};
+    }));
+    // Recompute layout so arrays avoid the ventilator and top panels are included.
+    setRoofs(rs=>{
+      const target=rs.find(r=>r.id===active.id);
+      if(!target)return rs;
+      try{
+        const result=layoutRoof(target,{...layoutOptions,removeIsolated:true,alignment:layoutOptions.alignment??DEFAULT_WORKBENCH_ALIGNMENT,...activeEdges,carport:target.carport,pitch:target.pitch,wallHeight,module:moduleSpec,roofYaw:geographicYaw(target),limit:MAX_PROJECT_PANELS-totals(rs.filter(r=>r.id!==active.id)).count},neighborShadowCasters(target,shadowSources));
+        return rs.map(r=>r.id===active.id?{...r,arrays:result.arrays,layoutSignature:currentSignature,layoutMessage:'',previous:r.arrays}:r);
+      }catch{return rs.map(r=>r.id===active.id?{...r,layoutMessage:tx('屋面要素已变化，请更新布置'),previous:null,layoutSignature:''}:r);}
+    });
+    setVentilatorDraft(null);
+    setFileMessage(editing?tx('已更新屋面气楼'):tx('已生成屋面气楼，请检查布置'));
+  };
+  const editVentilator=(id:string)=>{
+    const vent=(active.ventilators??[]).find(v=>v.id===id);
+    if(vent)setVentilatorDraft({vent,editing:true});
+  };
+  const deleteVentilator=(ids:string[])=>{
+    const removed=new Set(ids);
+    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...r,ventilators:(r.ventilators??[]).filter(v=>!removed.has(v.id)),arrays:r.arrays.filter(a=>!ids.some(id=>a.id.startsWith(id+'-top-'))),previous:null,layoutSignature:''}));
+    setFileMessage(tx('已删除屋面气楼，请更新布置'));
+  };
   const setRidgeAngle=(deg:number)=>{
     setRoofs(rs=>{
       const target=rs.find(r=>r.id===active.id);
@@ -1258,7 +1307,7 @@ function App() {
     setSelectedObstacle(object.id);setPickedObjects([]);
     if(active.arrays.length)setFileMessage(tx('屋面要素已变化，请更新布置'));
   };
-  const drawingEditor=imageOpen && baseImage && <ImageEditor allowRoofDimensions={roofDimensions} key={drawingIntent==='cut-spans'?`cut-${active.id}`:drawingIntent==='ridge'?`ridge-${active.id}`:undefined} viewRotation={animatedRotation} onViewRotation={setViewRotation} hasExistingRegions={hasSelection} embedded={inlineDrawing} toolbarAnchor={canopyDrawing?'roof-canopy':layoutAreaOpen?'layout-limit':objectDrawing?'elements':'roof'} layoutArea={canopyEditor??limitedAreaEditor} draftObject={objectDrawing?objectDraft??undefined:undefined} onDraftObject={setObjectDraft} onObjectCommit={commitDrawingObject} panMode={navigationMode==='pan'} fitSignal={drawingFitSignal} onViewChange={inlineDrawing?v=>setRestoredDrawingView({...v}):undefined} draftRegion={areaDrawing?drawingDraft??undefined:undefined} onDraftRegion={setDrawingDraft} building={creatingBuilding} imageOverlays={imageOverlays} obstacleHeight={obstacleHeight} onObstacleHeight={setObstacleHeight} onUndo={history.undo} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} intent={drawingIntent} onRidgeDefined={commitRidge} initialForm={drawingForm} initialTool={drawingTool} initialView={drawingIntent==='crop'?undefined:drawingView.current??(inlineDrawing&&baseImage?.blank&&drawingIntent!=='reshape'&&drawingIntent!=='reshape-object'&&drawingIntent!=='horizon'&&drawingIntent!=='cut-spans'&&drawingIntent!=='ridge'?blankDrawingInitialView(baseImage):undefined)} onViewClose={v=>{if(drawingIntent==='crop')return;drawingView.current=v;setRestoredDrawingView({...v});}} base={baseImage} roofs={roofs} activeId={active.id} activeObjectId={selectedObstacleId} onBase={setBaseImage} onRoofs={next=>setRoofs(next.map(bindModule))} onActive={chooseRoof} onClose={()=>{setLayoutAreaOpen(false);setCanopyDrawing(undefined);setLimitDrawingIndex(undefined);setObjectDraft(null);setDrawingDraft(null);setImageOpen(false);setMode('top');if(drawingIntent==='crop'){setOverlayOpen(true);return;}if(drawingIntent==='horizon'||drawingIntent==='cut-spans'||drawingIntent==='ridge')return;setPanel(layoutAreaOpen?'layout':'roof');}}/>;
+  const drawingEditor=imageOpen && baseImage && <ImageEditor allowRoofDimensions={roofDimensions} key={drawingIntent==='cut-spans'?`cut-${active.id}`:drawingIntent==='ridge'?`ridge-${active.id}`:undefined} viewRotation={animatedRotation} onViewRotation={setViewRotation} hasExistingRegions={hasSelection} embedded={inlineDrawing} toolbarAnchor={canopyDrawing?'roof-canopy':layoutAreaOpen?'layout-limit':objectDrawing?'elements':'roof'} layoutArea={canopyEditor??limitedAreaEditor} draftObject={objectDrawing?objectDraft??undefined:undefined} onDraftObject={setObjectDraft} onObjectCommit={commitDrawingObject} panMode={navigationMode==='pan'} fitSignal={drawingFitSignal} onViewChange={inlineDrawing?v=>setRestoredDrawingView({...v}):undefined} draftRegion={areaDrawing?drawingDraft??undefined:undefined} onDraftRegion={setDrawingDraft} building={creatingBuilding} imageOverlays={imageOverlays} obstacleHeight={obstacleHeight} onObstacleHeight={setObstacleHeight} onUndo={history.undo} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} intent={drawingIntent} onRidgeDefined={commitRidge} onVentilatorDefined={commitVentilator} initialForm={drawingForm} initialTool={drawingTool} initialView={drawingIntent==='crop'?undefined:drawingView.current??(inlineDrawing&&baseImage?.blank&&drawingIntent!=='reshape'&&drawingIntent!=='reshape-object'&&drawingIntent!=='horizon'&&drawingIntent!=='cut-spans'&&drawingIntent!=='ridge'&&drawingIntent!=='ventilator'?blankDrawingInitialView(baseImage):undefined)} onViewClose={v=>{if(drawingIntent==='crop')return;drawingView.current=v;setRestoredDrawingView({...v});}} base={baseImage} roofs={roofs} activeId={active.id} activeObjectId={selectedObstacleId} onBase={setBaseImage} onRoofs={next=>setRoofs(next.map(bindModule))} onActive={chooseRoof} onClose={()=>{setLayoutAreaOpen(false);setCanopyDrawing(undefined);setLimitDrawingIndex(undefined);setObjectDraft(null);setDrawingDraft(null);setImageOpen(false);setMode('top');if(drawingIntent==='crop'){setOverlayOpen(true);return;}if(drawingIntent==='horizon'||drawingIntent==='cut-spans'||drawingIntent==='ridge')return;setPanel(layoutAreaOpen?'layout':'roof');}}/>;
   const calibrationView=calibration&&<CalibrationWorkspace base={calibration.base} recalibrating={calibration.mode==='rescale'} roofs={hasSelection?roofs:[]} viewRotation={calibration.mode==='rescale'?viewRotation:0} onCancel={cancelCalibration} onConfirm={confirmCalibration}/>;
   if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} pendingDrawing={baseImage&&!baseImage.metersPerPixel?baseImage.name:undefined} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onCreate={(mode,file,radiation)=>{setFileMessage(locationResolved(sunSettings)?'':tx('地点未识别，已创建项目；请在项目设置中补充经纬度后再做阴影校核。'));if(radiation){setExtra('radiation',radiation);const seeded=yieldFromProjectRadiation(projectDocument.yieldSimulation??initialYieldConfig,radiation,projectAddress);if(seeded)setExtra('yieldSimulation',seeded);}if(mode==='drawing'){if(!file&&baseImage&&!baseImage.metersPerPixel){setCalibration({mode:'rescale',base:baseImage});}else void loadImage(file);}else{const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}}/>;
 
@@ -1278,6 +1327,7 @@ function App() {
 
 
       {newProjectOpen&&<NewProjectDialog saving={saving} error={startsWithText(fileMessage,'保存失败：{0}')?fileMessage:undefined} onCancel={()=>setNewProjectOpen(false)} onDiscard={createBlankProject} onSave={async()=>{if(await save())createBlankProject();}}/>}
+      {ventilatorDraft&&<VentilatorDialog ventilator={ventilatorDraft.vent} editing={ventilatorDraft.editing} roofPercent={active.pitch?.spans?.[0]?.percent??active.pitch?.percent??10} onConfirm={confirmVentilator} onCancel={()=>setVentilatorDraft(null)}/>}
       {(()=>{const a=arrays.find(v=>v.id===arrayEditorId);return a?<ArrayEditor key={a.id} array={a} modules={moduleCatalog} onApply={next=>updateArray(a.id,next)} onMove={next=>{const old=arrays.find(v=>v.id===a.id),moved=!!old&&(Math.abs(old.x-next.x)>1e-9||Math.abs(old.z-next.z)>1e-9);if(moved){moveArrayAndRefill(a.id,next);setFileMessage(tx('已移动阵列 {0} 并刷新本坡面',next.name));}else{withArrays(current=>refillSlope(current,a.id),a.id);setFileMessage(tx('已刷新本坡面'));}}} onClose={()=>setArrayEditorId(null)}/>:null;})()}
       <section className={`workspace workspace-forma${inlineDrawing?' is-drawing':''}`}>
         <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){openReport();return;}setMeasureTool(null);cancelCopy();setSlopePick(null);setAddonOpen(null);setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
@@ -1406,7 +1456,7 @@ function App() {
           {panel==='yield'&&<div className="electrical-inspector">
            <YieldPanel dcCapacity={total.capacity} config={projectDocument.yieldSimulation??initialYieldConfig} sunSettings={sunSettings} address={projectAddress} disabled={viewOnly||running||stress} onChange={v=>setExtra('yieldSimulation',v)}/>
           </div>}
-          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans||ridgeDrawing} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,...patch}:r));}} onCutSpans={openCutSpans} onDefineRidge={openRidge} onRidgeAngle={setRidgeAngle} onClearRidge={()=>{setRoofs(rs=>{const next=rs.map(r=>{if(r.id!==active.id||!r.pitch?.ridge)return r;const {ridge:_drop,...rest}=r.pitch;return {...r,pitch:rest,previous:null,layoutSignature:''};});const region=next.find(r=>r.id===active.id);if(!region)return next;const fresh=relayoutForRidge(region,next);return fresh?next.map(r=>r.id===active.id?{...r,arrays:fresh.arrays,layoutSignature:fresh.signature,layoutMessage:''}:r):next;});setFileMessage(tx('已恢复默认屋脊线，请重新运行布置'));}} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
+          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans||ridgeDrawing} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,...patch}:r));}} onCutSpans={openCutSpans} onDefineRidge={openRidge} onRidgeAngle={setRidgeAngle} onClearRidge={()=>{setRoofs(rs=>{const next=rs.map(r=>{if(r.id!==active.id||!r.pitch?.ridge)return r;const {ridge:_drop,...rest}=r.pitch;return {...r,pitch:rest,previous:null,layoutSignature:''};});const region=next.find(r=>r.id===active.id);if(!region)return next;const fresh=relayoutForRidge(region,next);return fresh?next.map(r=>r.id===active.id?{...r,arrays:fresh.arrays,layoutSignature:fresh.signature,layoutMessage:''}:r):next;});setFileMessage(tx('已恢复默认屋脊线，请重新运行布置'));}} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onEditVentilator={editVentilator} onDeleteVentilator={deleteVentilator} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
           </div>
 
           {!inlineDrawing&&!collapsed&&panel==='roof'&&fileMessage&&<p role="status" className="file-message panel-toast">{fileMessage}</p>}
@@ -1483,6 +1533,7 @@ function App() {
               winterCheck={winterCheck}
               showShadows={showShadows}
               obstacles={worldObjects}
+              ventilators={worldVentilators}
               arrays={worldArrays}
               selectedObjectId={!inlineDrawing&&hasSelection&&activeSelected&&selectedObstacleId?`${active.id}/${selectedObstacleId}`:null}
               selectedSiteId={!inlineDrawing&&hasSelection&&activeSelected?active.id:undefined}

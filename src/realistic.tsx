@@ -9,6 +9,7 @@ import {MaquetteWallMaterial,MaquetteSunContext} from './maquette-material';
 import {baseImageWorldOutline,type BaseImage} from './base-image';
 import {DesignGroundMaterial} from './design-ground-material';
 import {BuildingOpenings} from './building-openings';
+import {VentilatorMesh} from './ventilator-mesh';
 import {FlatRoofShellMesh} from './flat-roof-shell-mesh';
 import {contactSolid,roofContact,type ContactSolid,type RoofContact} from './roof-contact-geometry';
 import {RoofContactMesh} from './roof-contact-mesh';
@@ -311,6 +312,7 @@ export function RealisticScene({
   selectedObjectIds,
   roof,
   obstacles,
+  ventilators = [],
   sites,
   focus = {x:0,z:0},
 }: {
@@ -332,6 +334,7 @@ export function RealisticScene({
   selectedObjectIds?: string[];
   roof: { width: number; depth: number };
   obstacles: import("./domain").Obstacle[];
+  ventilators?: NonNullable<import("./domain").ViewProps['ventilators']>;
 }) {
   const { gl, scene, invalidate } = useThree();
   const span = stress ? 210 : roof.width,
@@ -561,8 +564,9 @@ export function RealisticScene({
       {[...contacts.values()].map(({site,contact,objects})=><group key={site.id} position={[site.x,0,site.z]} rotation={[0,site.yaw,0]}>
         {objects.map(object=><RoofContactMesh key={object.id} object={object} contact={contact} selected={!!selectedObjectIds?.includes(object.id)}/>)}
       </group>)}
+      {ventilators.map(vent=><VentilatorMesh key={vent.id} vent={vent} delivery={delivery} selected={!!selectedObjectIds?.includes(vent.id)}/>)}
       {!stress &&
-        obstacles.filter(o=>o.kind!=="keepout"&&!attachedIds.has(o.id)).map((o) => {
+        obstacles.filter(o=>o.kind!=="keepout"&&!attachedIds.has(o.id)&&!ventilators.some(v=>v.id===o.id)).map((o) => {
           const objSel=!delivery&&!!selectedObjectIds?.includes(o.id);
           if(annexParapetHeight(o.topLayout)>0){
             const bottom=o.baseHeight??0;

@@ -1,6 +1,7 @@
 import {autoLayout,type LayoutOptions} from './auto-layout';
 import {createPanelOcclusion,type ShadowCaster} from './panel-occlusion';
-import {geographicYaw,toLocal,toWorld,type RoofDesign} from './roof-project';
+import {effectiveObstacles,geographicYaw,toLocal,toWorld,type RoofDesign} from './roof-project';
+import {ventilatorBodies,ventilatorTopArrays} from './roof-ventilator';
 import {arrayFromFrame,frameSitePlacement,makeRidgeFrame,rectToFrame} from './ridge-frame';
 import {roofCanopyModule,roofCanopyName,roofCanopyProblem,roofCanopyRect,roofCanopyShadows} from './roof-canopy';
 import {MAX_PROJECT_PANELS} from './project-limits';
@@ -13,15 +14,19 @@ import {tx} from './i18n';
 
 export function layoutRoof(roof:RoofDesign,options:LayoutOptions,neighbors:readonly ShadowCaster[]){
  const zones=roof.canopyZones;
+ const vents=roof.ventilators??[];
+ const topPanels=vents.flatMap(v=>ventilatorTopArrays(v,options.pitch,roof.roof,options.module??roof.moduleSpec));
+ const withTops=<T extends {arrays:import('./domain').PVArray[];count:number}>(result:T)=>
+  vents.length?{...result,arrays:[...result.arrays,...topPanels],count:result.count+topPanels.reduce((n,a)=>n+a.rows*a.columns,0)}:result;
  if(!zones?.length){
   const frame=makeRidgeFrame(roof.roof,options.pitch??{kind:'single',axis:'z',high:-1,percent:0,eave:3.5});
-  if(!frame.active)return autoLayout(roof.roof,roof.obstacles,options,neighbors);
+  if(!frame.active)return withTops(autoLayout(roof.roof,effectiveObstacles(roof),options,neighbors));
   // Work in the ridge frame where the custom ridge is axis-aligned; map outputs back.
   const placed=frameSitePlacement({x:roof.x,z:roof.z},options.roofYaw??0,frame);
-  const result=autoLayout(frame.roof,roof.obstacles.map(o=>rectToFrame(o,frame)),{
+  const result=autoLayout(frame.roof,effectiveObstacles(roof).map(o=>rectToFrame(o,frame)),{
    ...options,pitch:frame.pitch,roofYaw:placed.yaw,
   },neighbors);
-  return {...result,arrays:result.arrays.map(a=>arrayFromFrame(a,frame))};
+  return withTops({...result,arrays:result.arrays.map(a=>arrayFromFrame(a,frame))});
  }
  const limit=options.limit??MAX_PROJECT_PANELS;
  const rays=layoutShadowRays(options),roofYaw=geographicYaw(roof);
@@ -57,7 +62,8 @@ export function layoutRoof(roof:RoofDesign,options:LayoutOptions,neighbors:reado
   return result;
  });
  const raised=canopies.flatMap(result=>result.arrays);
- const standard=autoLayout(roof.roof,[...roof.obstacles,...fields.map(f=>f.reserved)],{...options,roofYaw,limit:remaining},[...neighbors,...roofCanopyShadows(raised)]);
- return {...standard,arrays:[...raised,...standard.arrays],count:limit-remaining+standard.count,
+ const standard=autoLayout(roof.roof,[...effectiveObstacles(roof),...fields.map(f=>f.reserved)],{...options,roofYaw,limit:remaining},[...neighbors,...roofCanopyShadows(raised)]);
+ const merged={...standard,arrays:[...raised,...standard.arrays],count:limit-remaining+standard.count,
   capped:standard.capped||canopies.some(result=>result.capped)};
+ return withTops(merged);
 }

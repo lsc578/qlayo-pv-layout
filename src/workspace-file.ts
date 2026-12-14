@@ -11,6 +11,7 @@ import {parseModuleCatalog,sameModule,type ModuleCatalogItem} from './module-lib
 import {tx} from './i18n';
 import {readExtras,type ProjectExtras} from './project-extras';
 import {roofCanopyProblem} from './roof-canopy';
+import {validVentilator} from './roof-ventilator';
 /** A project file: the core fields plus the add-on fields (ProjectExtras), which older files may not have. */
 export type WorkspaceFile={version:3;viewRotation?:number;annexHeight?:number;sunSettings?:SunSettings;imageOverlays?:ImageOverlay[];moduleCatalog?:ModuleCatalogItem[];globalEdge?:number;globalRidgeEdge?:number;name:string;address?:string;hasRegions?:boolean;roofs:RoofDesign[];activeId:string;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage}&Partial<ProjectExtras>;
 export function parseWorkspace(text:string):WorkspaceFile {
@@ -39,6 +40,11 @@ export function parseWorkspace(text:string):WorkspaceFile {
   if(r.flatHeight!==undefined&&(!Number.isFinite(r.flatHeight)||r.flatHeight<1||r.flatHeight>100))throw new Error(tx('屋面高度无效'));
   if(r.carport!==undefined&&(!validCarport(r.carport)||r.pitch||r.moduleSpec?.kind==='lightweight'))throw new Error(tx('车棚参数或组件类型无效'));
   if(r.pitch!==undefined&&!validPitch(r.pitch,r.roof))throw new Error(tx('屋面坡度参数无效'));
+  if(r.ventilators!==undefined){
+   if(!Array.isArray(r.ventilators)||r.ventilators.length>50||r.ventilators.some(v=>!validVentilator(v))||new Set(r.ventilators.map(v=>v.id)).size!==r.ventilators.length)throw new Error(tx('屋面气楼数据无效'));
+   // Ventilators sit on gable ridges: no keepout array may reuse their id, and top-panel arrays must reference a real ventilator.
+   for(const v of r.ventilators)if(r.obstacles.some(o=>o.id===v.id))throw new Error(tx('屋面气楼标识与障碍物冲突'));
+  }
   if(typeof r.id!=='string'||r.id.includes('/')||typeof r.name!=='string'||![r.x,r.z,r.yaw].every(Number.isFinite)||Math.abs(r.x)>100000||Math.abs(r.z)>100000)throw new Error(tx('屋面坐标无效'));
   validateProject({version:2,name:p.name,roof:r.roof,obstacles:r.obstacles,arrays:r.arrays,module:r.moduleSpec,rules:r.layoutOptions,wallHeight:r.wallHeight,solarHour:p.solarHour,backgroundColor:p.backgroundColor,groundColor:p.groundColor},r.pitch?6:MAX_FLAT_TABLE_ROWS);
   if(r.canopyZones!==undefined){

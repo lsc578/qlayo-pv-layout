@@ -70,6 +70,8 @@ const roofPaths:Record<string,string>={
  'region-add':'M4 20V5h13v7 M4 10h13 M8 7.5h1 M12 7.5h1 M8 14h1 M8 17h1 M4 20h8 M18 14v7 M14.5 17.5h7',
  'annex':'M5 9l7 -4l7 4l-7 4z M5 9v9l7 4l7 -4V9 M12 13v9',
  'annex-add':'M3 9l7 -4l7 4l-7 4z M3 9v9l7 4v-9 M10 22l3 -1.7 M17 9v3 M18 14v7 M14.5 17.5h7',
+ // Roof ventilator: a raised double-pitch turret astride a ridge, with a plus.
+ 'ventilator-add':'M3 12h18 M7 12l3 -4l3 4 M11 12l3 -4l3 4 M7 12v3h10v-3 M18 16v6 M15 19h6',
  'obstacle-obj':'M6 7c0 -2 12 -2 12 0s-12 2 -12 0 M6 7v11c0 2 12 2 12 0V7',
  'obstacle-add':'M4 7c0 -2 12 -2 12 0s-12 2 -12 0 M4 7v11c0 2 7 2 9 1 M16 7v5 M18 14v7 M14.5 17.5h7',
  'keepout-obj':'M5.5 5h13v15H5.5z M5.5 11l6 -6 M5.5 17l12 -12 M8.5 20l10 -10 M14.5 20l4 -4',

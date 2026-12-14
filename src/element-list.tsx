@@ -5,6 +5,7 @@ import {NumberProperty} from './number-property';
 import {ElementPropertyCard} from './element-property-card';
 import {MAX_PATTERN} from './area-tools';
 import {tx} from './i18n';
+import type {RoofVentilator} from './roof-ventilator';
 
 export type ElementEditRequest={objectId:string;serial:number;mode?:'properties'|'array'};
 export type ElementCreation={draft:Obstacle;onChange:(draft:Obstacle)=>void;editing?:boolean};
@@ -163,8 +164,11 @@ type Props={
  selection:string[];
  disabled:boolean;
  onSelectionChange:(ids:string[])=>void;
- onAdd:(kind:'building'|'obstacle'|'keepout')=>void;
- onDelete:(ids:string[])=>void;
+  ventilators?:readonly RoofVentilator[];
+  onEditVentilator?:(id:string)=>void;
+  onDeleteVentilator?:(ids:string[])=>void;
+  onAdd:(kind:'building'|'obstacle'|'keepout'|'ventilator')=>void;
+  onDelete:(ids:string[])=>void;
  onApplyEdit:(ids:string[],patch:ElementPatch)=>void;
  onApplyArray:(targetId:string,spec:ElementArraySpec)=>boolean;
  onPreviewArray:(preview:ElementArrayPreview|null)=>void;
@@ -172,7 +176,7 @@ type Props={
 };
 
 /** Compact selectable list; each row explicitly expands one property card with optional array settings. */
-export function ElementList({editRequest,onEditRequestHandled,creation,canopy=false,roofId,items,selection,disabled,onSelectionChange,onAdd,onDelete,onApplyEdit,onApplyArray,onPreviewArray,onUngroup}:Props){
+export function ElementList({editRequest,onEditRequestHandled,creation,canopy=false,roofId,items,ventilators=[],onEditVentilator,onDeleteVentilator,selection,disabled,onSelectionChange,onAdd,onDelete,onApplyEdit,onApplyArray,onPreviewArray,onUngroup}:Props){
  const [expanded,setExpanded]=useState<Record<string,boolean>>({});
  const [editorOpen,setEditorOpen]=useState(false);
  const [editorAnchor,setEditorAnchor]=useState<HTMLElement|null>(null);
@@ -268,8 +272,9 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
   onEditRequestHandled?.();
  },[editRequest,creation]);
 
- const addKinds=['building','obstacle','keepout'] as const;
- const addMeta:Record<'building'|'obstacle'|'keepout',[string,string]>={
+ const addKinds=['ventilator','building','obstacle','keepout'] as const;
+ const addMeta:Record<'ventilator'|'building'|'obstacle'|'keepout',[string,string]>={
+  ventilator:['ventilator-add',tx('新建屋面气楼')],
   building:['annex-add',tx('新建附属建筑')],
   obstacle:['obstacle-add',tx('新建障碍物')],
   keepout:['keepout-add',tx('新建禁布区')],
@@ -285,7 +290,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
   <div className="element-heading" data-drawing-anchor="elements">
    <h2>{title}{items.length>0&&<span> · {items.length}</span>}</h2>
    <div className="quick-add" aria-label={title}>
-    {addKinds.filter(kind=>!canopy||kind!=='building').map(k=>{
+    {addKinds.filter(kind=>!canopy||kind!=='building'&&kind!=='ventilator').map(k=>{
      const [icon,label]=addMeta[k];
      return <button key={k} type="button" className="create-tool" title={label} aria-label={label} disabled={disabled||items.length>=100} onClick={()=>onAdd(k)}>
       <Icon name={icon}/>
@@ -300,6 +305,17 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
    {creation.draft.kind!=='keepout'&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={.2} max={30} step={.1} value={creation.draft.height} onChange={height=>creation.onChange({...creation.draft,height})}/>}
   </section>:<>
   <div className="element-list" role="listbox" aria-label={title} aria-multiselectable="true">
+   {ventilators.map(vent=>{
+    const length=Math.hypot(vent.b.x-vent.a.x,vent.b.z-vent.a.z);
+    return <div key={vent.id} className="element-row element-ventilator-row" data-ventilator-id={vent.id}>
+     <Icon name="annex"/>
+     <span title={vent.name}>{vent.name}</span>
+     <span className="element-value">{length.toFixed(1)}</span>
+     <small>{tx('m')}</small>
+     {onEditVentilator&&<button type="button" className="icon-button" title={tx('编辑气楼')} aria-label={tx('编辑气楼')} onClick={e=>{e.stopPropagation();onEditVentilator(vent.id);}}><Icon name="edit"/></button>}
+     {onDeleteVentilator&&<button type="button" className="icon-button" title={tx('删除气楼')} aria-label={tx('删除气楼')} onClick={e=>{e.stopPropagation();onDeleteVentilator([vent.id]);}}><Icon name="trash"/></button>}
+    </div>;
+   })}
    {entries.map(entry=>{
     if(entry.kind==='item'){
      const o=entry.item,k=elementKind(o),idx=flatIds.indexOf(o.id),isSel=selection.includes(o.id);

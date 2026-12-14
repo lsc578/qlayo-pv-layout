@@ -36,21 +36,25 @@ export function horizonCalibrationAngle(a:Point,b:Point,currentDeg=0){
  const target=((currentDeg+delta+180)%360+360)%360-180;
  return Math.abs(target)<.05?0:Number(target.toFixed(2));
 }
-export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCommit,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation,onRidgeDefined}:{allowRoofDimensions?:boolean;toolbarAnchor?:'roof'|'elements'|'layout-limit'|'roof-canopy';layoutArea?:{apply:(points:Point[],yaw:number)=>void;clear?:()=>void;initial?:Rect;canopy?:boolean;problem?:(points:Point[],yaw:number)=>string};draftObject?:Obstacle;onDraftObject?:(object:Obstacle)=>void;onObjectCommit?:(object:Obstacle,previous?:Obstacle)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'|'ridge';onRidgeDefined?:(ridge:{a:Point;b:Point})=>void;initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
+export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCommit,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation,onRidgeDefined,onVentilatorDefined}:{allowRoofDimensions?:boolean;toolbarAnchor?:'roof'|'elements'|'layout-limit'|'roof-canopy';layoutArea?:{apply:(points:Point[],yaw:number)=>void;clear?:()=>void;initial?:Rect;canopy?:boolean;problem?:(points:Point[],yaw:number)=>string};draftObject?:Obstacle;onDraftObject?:(object:Obstacle)=>void;onObjectCommit?:(object:Obstacle,previous?:Obstacle)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'|'ridge'|'ventilator';onRidgeDefined?:(ridge:{a:Point;b:Point})=>void;onVentilatorDefined?:(ridge:{a:Point;b:Point})=>void;initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
  const cropping=intent==='crop';
  const horizonOnly=intent==='horizon';
- const ridgeOnly=intent==='ridge';
+ const ridgeOnly=intent==='ridge'||intent==='ventilator';
  const cuttingSpans=intent==='cut-spans';
  const [horizonPicking,setHorizonPicking]=useState(horizonOnly);
  const [horizonPoints,setHorizonPoints]=useState<Point[]>([]);
  const [ridgePoints,setRidgePoints]=useState<Point[]>([]);
  const commitRidge=(second:Point)=>{
-  const first=ridgePoints[0];if(!first||!onRidgeDefined)return;
-  if(Math.hypot(second.x-first.x,second.z-first.z)<8*unit){setNotice(tx('两点过近，请选择较长的屋脊线'));return;}
+  const first=ridgePoints[0];if(!first)return;
+  const isVent=intent==='ventilator';
+  if(!isVent&&!onRidgeDefined||isVent&&!onVentilatorDefined)return;
+  const minLen=isVent?4*unit:8*unit;
+  if(Math.hypot(second.x-first.x,second.z-first.z)<minLen){setNotice(tx(isVent?'两点过近，请选择更长的气楼线':'两点过近，请选择较长的屋脊线'));return;}
   const region=roofs.find(r=>r.id===activeId);if(!region||!base.metersPerPixel){setNotice(tx('请先标定底图比例尺'));return;}
   const a=toLocal(imageToWorld(first,outlineCoordinates),region);
   const b=toLocal(imageToWorld(second,outlineCoordinates),region);
-  onRidgeDefined({a,b});setRidgePoints([]);finish();
+  if(isVent)onVentilatorDefined?.({a,b});else onRidgeDefined?.({a,b});
+  setRidgePoints([]);finish();
  };
  const [altDown,setAltDown]=useState(false);
  const viewRad=viewRotation*Math.PI/180;

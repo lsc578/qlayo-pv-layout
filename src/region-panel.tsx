@@ -24,7 +24,9 @@ type Props={
  highlightedSpan?:number|null;
  onHighlightSpan?:(index:number|null)=>void;
  onObjectSelectionChange:(ids:string[])=>void;
- onAdd:(kind:'building'|'obstacle'|'keepout')=>void;
+ onAdd:(kind:'building'|'obstacle'|'keepout'|'ventilator')=>void;
+ onEditVentilator?:(id:string)=>void;
+ onDeleteVentilator?:(ids:string[])=>void;
  onDeleteObjects:(ids:string[])=>void;
  onApplyObjectEdit:(ids:string[],patch:ElementPatch)=>void;
  onApplyObjectArray:(targetId:string,spec:ElementArraySpec)=>boolean;
@@ -51,7 +53,7 @@ function DrawingRegionProperties({creatingRegion,region:r,onChange}:{creatingReg
 }
 
 /** Step ① 建模 Inspector: keeps the working roof fixed at the top, followed by its elements list and sub-editor. */
-export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,creatingRegion=false,geometryOnly=false,region:r,objectSelection,disabled,onChange,onCutSpans,onDefineRidge,onClearRidge,onRidgeAngle,highlightedSpan,onHighlightSpan,onObjectSelectionChange,onAdd,onDeleteObjects,onApplyObjectEdit,onApplyObjectArray,onPreviewObjectArray,onUngroupArray}:Props){
+export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,creatingRegion=false,geometryOnly=false,region:r,objectSelection,disabled,onChange,onCutSpans,onDefineRidge,onClearRidge,onRidgeAngle,highlightedSpan,onHighlightSpan,onObjectSelectionChange,onAdd,onEditVentilator,onDeleteVentilator,onDeleteObjects,onApplyObjectEdit,onApplyObjectArray,onPreviewObjectArray,onUngroupArray}:Props){
  const carport=!!r.carport,canopy=!!r.carport?.canopy,pitch=r.pitch,shading=!!r.shadingOnly;
  if(geometryOnly)return <DrawingRegionProperties creatingRegion={creatingRegion} region={r} onChange={onChange}/>;
  return <section className="region-panel">
@@ -176,6 +178,9 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
   {(!carport||canopy)&&!shading&&<ElementList canopy={canopy} editRequest={editRequest} onEditRequestHandled={onEditRequestHandled} creation={creatingObject}
    roofId={r.id}
    items={r.obstacles}
+   ventilators={r.ventilators}
+   onEditVentilator={onEditVentilator}
+   onDeleteVentilator={onDeleteVentilator}
    selection={objectSelection}
    disabled={disabled}
    onSelectionChange={onObjectSelectionChange}

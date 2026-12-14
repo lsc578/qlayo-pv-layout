@@ -312,6 +312,8 @@ export type ViewProps = {
   showShadows?: boolean;
   roof?: typeof roof;
   obstacles?: Obstacle[];
+  /** Roof ventilators in world space, for dedicated 3D geometry. */
+  ventilators?: {id:string;name:string;a:Point;b:Point;nx:number;nz:number;widthLeft:number;widthRight:number;height:number;topHeight:number;slope:number;topA:[number,number,number];topB:[number,number,number];eaveAL:[number,number,number];eaveBL:[number,number,number];eaveAR:[number,number,number];eaveBR:[number,number,number];baseA:[number,number,number];baseB:[number,number,number];baseAL:[number,number,number];baseBL:[number,number,number];baseAR:[number,number,number];baseBR:[number,number,number]}[];
   visual?: import("./render-options").VisualOptions;
   arrays: PVArray[];
   selectedId: string | null;
