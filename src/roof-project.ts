@@ -14,6 +14,7 @@ export type RoofDesign = {
   northAngle?:number;
   shadingOnly?:boolean;
   edgeOverride?:number; ridgeEdgeOverride?:number;
+  slopeEdgeOverride?:number; ridgeDirectionEdgeOverride?:number;
   carport?:CarportOptions;
   canopyZones?:RoofCanopy[];
   pitch?:RoofPitch; flatHeight?:number;

@@ -22,7 +22,7 @@ type Props={
  initialTab:GlobalSettingsTab;moduleItems:ModuleCatalogItem[];usedModuleIds:Set<string>;
  onModuleChange:(items:ModuleCatalogItem[])=>string|null;
  defaults:ProjectLayoutDefaults;onDefaults:(next:ProjectLayoutDefaults)=>void;
- edge:number;ridge:number;onEdge:(n:number)=>void;onRidge:(n:number)=>void;
+ edge:number;ridge:number;slopeEdge:number;ridgeDirectionEdge:number;onEdge:(n:number)=>void;onRidge:(n:number)=>void;onSlopeEdge:(n:number)=>void;onRidgeDirectionEdge:(n:number)=>void;
  name:string;address:string;file:ProjectFileLocation;onName:(v:string)=>void;onAddress:(v:string)=>void;
  sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;
  planFill:PlanFill;onPlanFill:(value:PlanFill)=>void;
@@ -102,7 +102,9 @@ export function GlobalSettingsDialog(p:Props){
   ['maxColumns',tx('每排最多'),'layout-row-cap','块',1,100,1],
   ['tilt',tx('组件倾角'),'slope','°',0,60,.1],
   ['gap',tx('左右间距'),'gap-x','m',0,20,.1],
-  ['edge',tx('屋面四周间距'),'layout-perimeter','m',0,20,.1],
+  ['edge',tx('屋面四周间距（平屋面）'),'layout-perimeter','m',0,20,.1],
+  ['slopeEdge',tx('坡度方向间距'),'layout-perimeter','m',0,20,.1],
+  ['ridgeDirectionEdge',tx('屋脊方向间距'),'layout-perimeter','m',0,20,.1],
   ['ridge',tx('屋脊间距'),'layout-ridge','m',0,20,.1],
  ] as const;
  return <div className="project-dialog-backdrop"><section className="workbench-preferences" role="dialog" aria-modal="true" aria-label={tx('全局设置')}>
@@ -124,7 +126,7 @@ export function GlobalSettingsDialog(p:Props){
   <ShadowCheckSettings sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>
  </>}
  {tab==='params'&&<div className="preferences-defaults">{fields.map(([key,label,icon,unit,min,max,step])=><NumberProperty key={key} label={label} textLabel={label} icon={icon} unit={tx(unit)} min={min} max={max} step={step}
- value={key==='edge'?p.edge:key==='ridge'?p.ridge:p.defaults[key]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}</div>}
+ value={key==='edge'?p.edge:key==='ridge'?p.ridge:key==='slopeEdge'?p.slopeEdge:key==='ridgeDirectionEdge'?p.ridgeDirectionEdge:p.defaults[key as keyof ProjectLayoutDefaults]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else if(key==='slopeEdge')p.onSlopeEdge(v);else if(key==='ridgeDirectionEdge')p.onRidgeDirectionEdge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}</div>}
  {tab==='project'&&<div className="preferences-project">
  <label>{tx('项目名称')}<input data-1p-ignore value={p.name} onChange={e=>p.onName(e.target.value)} onBlur={()=>p.onName(p.name.trim()||tx('未命名项目'))}/></label>
  <ProjectFileRows key={p.file.path??p.file.name} file={p.file}/>

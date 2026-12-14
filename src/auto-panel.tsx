@@ -17,8 +17,11 @@ type Props={
  disabled:boolean;
  edge:number;
  ridgeEdge:number;
+ ridgeDirectionEdge:number;
+ hasVentilator?:boolean;
  onEdge:(value:number)=>void;
  onRidgeEdge:(value:number)=>void;
+ onRidgeDirectionEdge:(value:number)=>void;
  onResetEdges?:()=>void;
  onEditArea:()=>void;
  /** Slope start picking: which slope is being picked, and controls. */
@@ -37,13 +40,16 @@ function Field({icon,label,mode,compact=false,children}:{icon:string;label:strin
  </div>;
 }
 
-export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,onEditArea,slopePick,onPickSlopeStart,onClearSlopeStart,limitSettings,extraSettings,revealExtra}:Props){
+export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,ridgeDirectionEdge,hasVentilator,onEdge,onRidgeEdge,onRidgeDirectionEdge,onResetEdges,onEditArea,slopePick,onPickSlopeStart,onClearSlopeStart,limitSettings,extraSettings,revealExtra}:Props){
  const more=useRef<HTMLDetailsElement>(null);
  useEffect(()=>{if(revealExtra&&more.current)more.current.open=true;},[revealExtra]);
  if(options.carport)return null;
  const lightweight=options.module?.kind==='lightweight';
  const rows=options.tableRows??1;
- const centered=(options.alignment??DEFAULT_WORKBENCH_ALIGNMENT)==='center';
+ const alignment=options.alignment??DEFAULT_WORKBENCH_ALIGNMENT;
+ const centered=alignment==='center';
+ const left=alignment==='left'||alignment==='edge';
+ const right=alignment==='right';
  const quickRows=options.pitch?6:4;
  const azimuth=layoutAzimuth(options,roof);
  const manualAzimuth=options.azimuthMode==='manual';
@@ -110,14 +116,22 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
       {gableSpans(roof,options.pitch).flatMap((span,spanIndex)=>([0,1] as const).map(side=>{
        const idx=spanIndex*2+side,label=`${tx('跨 {0}',spanIndex+1)} ${side===0?tx('下坡'):tx('上坡')}`;
        const row=options.sideTableRows?.[idx]??0,start=options.sideStarts?.[idx];
-       return <div className="slope-setting-row" key={idx} title={`${label} · ${(span.end-span.start).toFixed(1)} m`}>
+       const eave=options.sideEaveRows?.[idx]??0,ridge=options.sideRidgeRows?.[idx]??0;
+       const pick=(field:'sideTableRows'|'sideEaveRows'|'sideRidgeRows',v:number)=>{
+        const current=options[field]??[];const next=Array.from({length:Math.max(idx+1,current.length)},(_,i)=>current[i]??0);next[idx]=v;onChange({...options,[field]:next});
+       };
+       const select=(value:number,onPick:(v:number)=>void,title:string)=><select title={title} aria-label={title} value={value} disabled={disabled} onChange={e=>onPick(Number(e.target.value))}>
+        <option value={0}>{hasVentilator?tx('同坡面'):tx('同跨/全局')}</option>
+        {Array.from({length:6},(_,i)=>i+1).map(n=><option key={n} value={n}>{tx('{0} 排',n)}</option>)}
+       </select>;
+       return <div className={'slope-setting-row'+(hasVentilator?' has-ventilator':'')} key={idx} title={`${label} · ${(span.end-span.start).toFixed(1)} m`}>
         <span className="slope-setting-label">{label}</span>
-        <select aria-label={`${label}${tx('连排数量')}`} value={row} disabled={disabled} onChange={e=>{
-         const current=options.sideTableRows??[];const next=Array.from({length:Math.max(idx+1,current.length)},(_,i)=>current[i]??0);next[idx]=Number(e.target.value);onChange({...options,sideTableRows:next});
-        }}>
-         <option value={0}>{tx('同跨/全局')}</option>
-         {Array.from({length:6},(_,i)=>i+1).map(n=><option key={n} value={n}>{tx('{0} 排',n)}</option>)}
-        </select>
+        {hasVentilator?<>
+         <span className="slope-segment-label" title={tx('气楼下方、靠近坡底的一段')}>{tx('坡底')}</span>
+         {select(eave,v=>pick('sideEaveRows',v),`${label}${tx('气楼下方连排数量')}`)}
+         <span className="slope-segment-label" title={tx('气楼上方、靠近屋脊的一段')}>{tx('屋脊')}</span>
+         {select(ridge,v=>pick('sideRidgeRows',v),`${label}${tx('气楼上方连排数量')}`)}
+        </>:select(row,v=>pick('sideTableRows',v),`${label}${tx('连排数量')}`)}
         {start!=null&&start!==undefined
          ?<button type="button" className="slope-start-value" disabled={disabled} title={`${tx('坡面起点')}: ${start.toFixed(2)} m`} aria-label={`${label}${tx('清除起点')}`} onClick={()=>onClearSlopeStart?.(idx)}>{start.toFixed(1)}</button>
          :<button type="button" className={`slope-start-btn ${slopePick?.side===idx?'active':''}`} disabled={disabled} title={tx('在画布上点选该坡面的排布起点')} aria-label={`${label}${tx('设置起点')}`} onClick={()=>onPickSlopeStart?.(idx)}><Icon name="target"/></button>}
@@ -147,14 +161,21 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
   <details className="layout-more-settings" ref={more}>
    <summary>{tx('更多布置设置')}</summary>
    {!lightweight&&numeric('tableRows',tx('最大排数'),'layout-connected-rows',tx('排'),1,options.pitch?6:MAX_FLAT_TABLE_ROWS,1,rows)}
-   <NumberProperty icon="layout-perimeter" label={tx('屋面四周间距')} textLabel={tx('屋面四周间距')} min={0} max={20} value={edge} onChange={onEdge}/>
-   {options.pitch&&<NumberProperty icon="layout-ridge" label={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} textLabel={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} min={0} max={20} value={ridgeEdge} onChange={onRidgeEdge}/>}
+   {options.pitch?<>
+    <NumberProperty icon="layout-perimeter" label={tx('坡度方向间距')} textLabel={tx('坡度方向间距')} min={0} max={20} value={edge} onChange={onEdge}/>
+    <NumberProperty icon="layout-perimeter" label={tx('屋脊方向间距')} textLabel={tx('屋脊方向间距')} min={0} max={20} value={ridgeDirectionEdge} onChange={onRidgeDirectionEdge}/>
+    <NumberProperty icon="layout-ridge" label={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} textLabel={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} min={0} max={20} value={ridgeEdge} onChange={onRidgeEdge}/>
+   </>:<NumberProperty icon="layout-perimeter" label={tx('屋面四周间距')} textLabel={tx('屋面四周间距')} min={0} max={20} value={edge} onChange={onEdge}/>}
    {onResetEdges&&<button type="button" className="layout-setback-reset" onClick={onResetEdges}>{tx('恢复项目默认边距')}</button>}
    <NumberProperty icon="shadow-zones" label={tx('阴影遮挡容忍')} textLabel={tx('阴影遮挡容忍')} unit="%" min={0} max={70} step={5}
     hint={tx('单个组件被遮挡超过该比例才避让；0 表示完全避让。')}
     value={Math.round((options.shadowTolerance??0)*100)} onChange={n=>onChange({...options,shadowTolerance:n/100})}/>
    {(options.pitch?.kind==='gable'||!options.pitch&&!lightweight)&&<Field icon="layout-alignment" label={tx('布置对齐')}>
-     <div className="seg-track edge-options" role="group" aria-label={tx('布置对齐')}><button type="button" className="seg-btn" aria-pressed={centered} onClick={()=>{if(!centered)onChange({...options,alignment:'center'});}}>{tx('居中')}</button><button type="button" className="seg-btn" aria-pressed={!centered} onClick={()=>{if(centered)onChange({...options,alignment:'edge'});}}>{tx('靠边')}</button></div>
+     <div className="seg-track edge-options" role="group" aria-label={tx('布置对齐')}>
+      <button type="button" className="seg-btn" aria-pressed={centered} onClick={()=>{if(!centered)onChange({...options,alignment:'center'});}}>{tx('居中')}</button>
+      <button type="button" className="seg-btn" aria-pressed={left} onClick={()=>{if(!left)onChange({...options,alignment:'left'});}}>{tx('靠左')}</button>
+      <button type="button" className="seg-btn" aria-pressed={right} onClick={()=>{if(!right)onChange({...options,alignment:'right'});}}>{tx('靠右')}</button>
+     </div>
 
     </Field>}
    {!options.pitch&&!lightweight&&<>

@@ -3,15 +3,27 @@ import {carportSpan} from './carport';
 import {adjacentObstacleCasters} from './neighbor-shadows';
 import {maxRoofHeight} from './pitched-roof';
 import {layoutShadowRays} from './shadow-check';
-/** Project setbacks: the roof edge, and the ridge (or high side) of pitched roofs. A plain number means both. */
-export type Edges=number|{edge:number;ridge:number};
+/** Project setbacks: flat roof edge, pitched roof slope edge, ridge-direction end edge, and ridge (or high side). A plain number means all. */
+export type Edges=number|{edge:number;ridge:number;slope?:number;ridgeDirection?:number};
 export const edgeOf=(e:Edges)=>typeof e==='number'?e:e.edge;
 export const ridgeOf=(e:Edges)=>typeof e==='number'?e:e.ridge;
-export const projectEdges=(p:{globalEdge?:number;globalRidgeEdge?:number}):Edges=>({edge:p.globalEdge??.5,ridge:p.globalRidgeEdge??p.globalEdge??.5});
+export const slopeOf=(e:Edges)=>typeof e==='number'?e:e.slope??e.edge;
+export const ridgeDirectionOf=(e:Edges)=>typeof e==='number'?e:e.ridgeDirection??e.edge;
+export const projectEdges=(p:{globalEdge?:number;globalRidgeEdge?:number;globalSlopeEdge?:number;globalRidgeDirectionEdge?:number}):Edges=>({
+ edge:p.globalEdge??.5,
+ ridge:p.globalRidgeEdge??p.globalEdge??.5,
+ slope:p.globalSlopeEdge??p.globalEdge??.5,
+ ridgeDirection:p.globalRidgeDirectionEdge??p.globalEdge??.5,
+});
 export function roofLayoutEdges(r:RoofDesign,defaults:Edges){
  const edge=r.carport&&!r.carport.canopy?edgeOf(defaults):r.edgeOverride??edgeOf(defaults);
- const ridgeEdge=r.pitch?r.ridgeEdgeOverride??ridgeOf(defaults):edge;
- return {edge,ridgeEdge};
+ if(!r.pitch)return {edge,ridgeEdge:edge,ridgeDirectionEdge:edge};
+ // Older files only had one perimeter override; keep applying it to both directions.
+ const perimeterOverride=r.edgeOverride;
+ const slopeEdge=r.slopeEdgeOverride??perimeterOverride??slopeOf(defaults);
+ const ridgeDirectionEdge=r.ridgeDirectionEdgeOverride??perimeterOverride??ridgeDirectionOf(defaults);
+ const ridgeEdge=r.ridgeEdgeOverride??ridgeOf(defaults);
+ return {edge:slopeEdge,ridgeEdge,ridgeDirectionEdge};
 }
 const round4=(v:number)=>Math.round(v*1e4)/1e4;
 function neighborSignature(r:RoofDesign,roofs?:readonly RoofDesign[]){
@@ -45,7 +57,7 @@ function neighborSignature(r:RoofDesign,roofs?:readonly RoofDesign[]){
 }
 // A ridge setback equal to the edge keeps the old signature, so existing layouts stay current.
 export function layoutSignatureFor(r:RoofDesign,edges:Edges,roofs?:readonly RoofDesign[]){
- const {edge,ridgeEdge}=roofLayoutEdges(r,edges);
+ const {edge,ridgeEdge,ridgeDirectionEdge}=roofLayoutEdges(r,edges);
  const neighbors=neighborSignature(r,roofs);
  return JSON.stringify({
   roof:r.roof,obstacles:r.obstacles,wallHeight:r.wallHeight,layoutOptions:r.layoutOptions,moduleSpec:r.moduleSpec,yaw:r.yaw,
@@ -56,8 +68,10 @@ export function layoutSignatureFor(r:RoofDesign,edges:Edges,roofs?:readonly Roof
   ...(r.carport?.canopy?{canopyPlanRevision:2}:{}),
   ...(r.canopyZones?.length?{canopyZones:r.canopyZones,...(r.wallHeight>0?{roofCanopyParapetRevision:1}:{})}:{}),
   ...(r.pitch?.kind==='gable'&&r.obstacles.some(o=>o.kind==='keepout')?{gableAlignmentRevision:2}:{}),
+  ...((r.ventilators?.length??0)>0?{ventilatorEaveStartRevision:1}:{}),
   pitch:r.pitch,carport:r.carport&&{...r.carport,frame:undefined},globalEdge:edge,
   ...(r.pitch&&ridgeEdge!==edge?{ridgeEdge}:{}),
+  ...(r.pitch&&ridgeDirectionEdge!==edge?{ridgeDirectionEdge}:{}),
   ...(!r.pitch&&r.moduleSpec.kind==='lightweight'?{flatLightweightSetbackRevision:1}:{}),
   ...(neighbors?{neighbors}:{}),
  });

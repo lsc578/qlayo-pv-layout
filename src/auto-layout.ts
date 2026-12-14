@@ -27,17 +27,23 @@ export type LayoutOptions = LayoutAreaOptions&{
   shadowTolerance?:number;
   carport?:CarportOptions;
   pitch?: RoofPitch;
-  direction?: number; roofEdge?: number; azimuth?: number; azimuthMode?: 'auto' | 'manual'; portrait: boolean; tilt: number; edge: number; ridgeEdge?: number; gap: number; maxColumns: number;
+  direction?: number; roofEdge?: number; azimuth?: number; azimuthMode?: 'auto' | 'manual'; portrait: boolean; tilt: number; edge: number; ridgeEdge?: number; ridgeDirectionEdge?: number; gap: number; maxColumns: number;
   roofYaw?: number; limit?: number; wallHeight?: number; module?: ModuleSpec; tableRows?: number;
   /** Per-gable-span rows override. Index matches pitch.spans; 0/absent falls back to tableRows. */
   spanTableRows?: number[];
   /** Per-slope rows override. Index = spanIndex*2 + (0: low-z side / 1: high-z side); 0/absent falls back to spanTableRows then tableRows. */
   sideTableRows?: number[];
+  /** Rows for the eave-side segment of a slope cut by a ventilator. Index matches sideTableRows; 0/absent falls back to sideTableRows. */
+  sideEaveRows?: number[];
+  /** Rows for the ridge-side segment of a slope cut by a ventilator. Index matches sideTableRows; 0/absent falls back to sideTableRows. */
+  sideRidgeRows?: number[];
   /** Per-slope layout start along the panel-band axis. Index matches sideTableRows; null/absent uses the ridge setback. */
   sideStarts?: (number | null)[];
+  /** Derived from ventilators on the roof: lay each slope from the eave toward the ridge. */
+  slopeFromEave?: boolean;
   layoutArea?:import("./domain").Point[];layoutAreaEnabled?:boolean;
   frontHeight?:number;
-  alignment?: 'edge' | 'center';
+  alignment?: 'edge' | 'center' | 'left' | 'right';
   spacingMode?: 'solar' | 'manual'; rowGap?: number;
   // Legacy file fields, unused by the connected-table layout.
   maxRows?: number; arrayGapY?: number;
@@ -108,7 +114,8 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const module = options.module ?? defaultModule, rows = options.tableRows ?? 1;
   if (!validModule(module) || !Number.isInteger(rows) || rows < 1 || rows > MAX_FLAT_TABLE_ROWS || !Number.isFinite(options.rowGap ?? 0) || (options.rowGap ?? 0) < 0 || !['solar', 'manual'].includes(options.spacingMode ?? 'solar')) throw new Error(tx('组件或连排规则无效'));
   if(options.frontHeight!==undefined&&(!Number.isFinite(options.frontHeight)||options.frontHeight<.2||options.frontHeight>10))throw new Error(tx('组件前沿高度应为 0.2–10 m'));
-  if(!['edge','center'].includes(options.alignment??'edge'))throw new Error(tx('布置对齐方式无效'));
+  if(!['edge','center','left','right'].includes(options.alignment??'edge'))throw new Error(tx('布置对齐方式无效'));
+  if(options.ridgeDirectionEdge!==undefined&&(!Number.isFinite(options.ridgeDirectionEdge)||options.ridgeDirectionEdge<0||options.ridgeDirectionEdge>20))throw new Error(tx('排布参数无效'));
   const q=layoutDirection(options);if(!Number.isInteger(q)||q<0||q>3)throw new Error(tx('组件朝向无效'));
   if(options.azimuth!==undefined&&(!Number.isFinite(options.azimuth)||options.azimuth<0||options.azimuth>=360))throw new Error(tx('组件朝向无效'));
   if(options.roofEdge!==undefined&&(!Number.isInteger(options.roofEdge)||options.roofEdge<0||options.roofEdge>=(roof.outline?.length??4)))throw new Error(tx('组件朝向无效'));
@@ -219,14 +226,15 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
    const i=a.findIndex((value,index)=>value!==b[index]);
    return i>=0&&a[i]>b[i];
   };
-  let best=scan(1),bestScore=score(best),hasPartialColumns=best.hasPartialColumns;
+  const leftResult=scan(1),rightResult=scan(-1);
+  let best=leftResult,bestScore=score(best),hasPartialColumns=best.hasPartialColumns;
   const tryCandidate=(candidate:ReturnType<typeof scan>,oppositeEnd=false)=>{
    hasPartialColumns ||= candidate.hasPartialColumns;
    const s=score(candidate);
    const rank=(result:typeof s)=>oppositeEnd?[...result.packing,result.groups]:[...result.packing,result.distance,result.groups];
    if(better(rank(s),rank(bestScore))){best=candidate;bestScore=s;}
   };
-  tryCandidate(scan(-1));
+  tryCandidate(rightResult);
   if(!best.capped&&(boundary||areas.length||hasPartialColumns||(options.wallHeight??.32)>0)){
    tryCandidate(scan(1,0,true));
    tryCandidate(scan(-1,0,true));
@@ -248,6 +256,8 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
    tryCandidate(scan(1,0,false,true),true);
    tryCandidate(scan(-1,0,false,true),true);
   }
+  const flatAlignment=options.alignment;
+  if(!options.pitch&&(flatAlignment==='left'||flatAlignment==='right'))best=flatAlignment==='left'?leftResult:rightResult;
   const arrays=options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],areas,occlusion.blocked):best.arrays;
   return {arrays,count:best.count,capped:best.capped,rowGap,...spacing};
 }

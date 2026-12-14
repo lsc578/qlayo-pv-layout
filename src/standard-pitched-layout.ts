@@ -34,19 +34,22 @@ function axisSections(roof:Footprint,objects:Obstacle[],turned:boolean,axis:'x'|
 }
 
 export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:LayoutOptions,neighborBlocked?:(array:Params)=>boolean){
- // ridge: setback at the ridge (gable) or the high side (single slope); o.edge: everywhere else (including interior gutters).
- const p=o.pitch!,ridge=o.ridgeEdge??o.edge,m=o.module??defaultModule,rows=o.tableRows??1,limit=o.limit??MAX_PROJECT_PANELS;
- if(!validPitch(p,roof)||!validModule(m)||![roof.width,roof.depth,o.edge,ridge,o.gap,o.rowGap??0].every(Number.isFinite)||roof.width<=0||roof.depth<=0||o.edge<0||ridge<0||o.gap<0||(o.rowGap??0)<0||!Number.isInteger(rows)||rows<1||rows>6||!Number.isInteger(o.maxColumns)||o.maxColumns<1||o.maxColumns>100||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('标准组件坡面布置参数无效'));
+ // ridge: setback at the ridge (gable) or the high side (single slope); o.edge: slope-direction eaves; o.ridgeDirectionEdge: gable ends.
+ const p=o.pitch!,ridge=o.ridgeEdge??o.edge,endEdge=o.ridgeDirectionEdge??o.edge,m=o.module??defaultModule,rows=o.tableRows??1,limit=o.limit??MAX_PROJECT_PANELS;
+ if(!validPitch(p,roof)||!validModule(m)||![roof.width,roof.depth,o.edge,ridge,endEdge,o.gap,o.rowGap??0].every(Number.isFinite)||roof.width<=0||roof.depth<=0||o.edge<0||ridge<0||endEdge<0||o.gap<0||(o.rowGap??0)<0||!Number.isInteger(rows)||rows<1||rows>6||!Number.isInteger(o.maxColumns)||o.maxColumns<1||o.maxColumns>100||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('标准组件坡面布置参数无效'));
  const spanRows=o.spanTableRows,sideRows=o.sideTableRows,sideStarts=o.sideStarts;
+ const sideEaveRows=o.sideEaveRows,sideRidgeRows=o.sideRidgeRows;
  // Null holes come from sparse arrays serialized to JSON; they mean "use the global setting".
  if(spanRows!==undefined&&(!Array.isArray(spanRows)||spanRows.length>20||spanRows.some(v=>v!=null&&(!Number.isInteger(v)||v<0||v>6))))throw new Error(tx('各跨连排数量无效'));
  if(sideRows!==undefined&&(!Array.isArray(sideRows)||sideRows.length>40||sideRows.some(v=>v!=null&&(!Number.isInteger(v)||v<0||v>6))))throw new Error(tx('各坡面连排数量无效'));
+ const validSegmentRows=(a:number[]|undefined)=>a===undefined||(Array.isArray(a)&&a.length<=40&&a.every(v=>v!=null&&Number.isInteger(v)&&v>=0&&v<=6));
+ if(!validSegmentRows(sideEaveRows)||!validSegmentRows(sideRidgeRows))throw new Error(tx('气楼上下坡面连排数量无效'));
  if(sideStarts!==undefined&&(!Array.isArray(sideStarts)||sideStarts.length>40||sideStarts.some(v=>v!=null&&(!Number.isFinite(v)||Math.abs(v)>500))))throw new Error(tx('坡面排布起点无效'));
  const turned=!o.portrait,local=(x:number,z:number)=>turned?{x:-z,z:x}:{x,z};
  const roofW=turned?roof.depth:roof.width,roofD=turned?roof.width:roof.depth;
  const arrays:PVArray[]=[];let count=0;
  const result=(capped=false)=>({arrays,count,capped,rowGap:o.rowGap??0,actual:o.rowGap??0,recommended:0,shortened:false});
- const centered=p.kind==='gable'&&(o.alignment??'center')==='center';
+ const alignment=o.alignment==='right'?'right':o.alignment==='left'||o.alignment==='edge'?'left':'center';
  const slopeAcrossBands=(p.axis==='z')!==turned;
  const flipWork=turned&&p.axis==='x';
  const hasConstraints=!!roof.outline||objects.length>0||!!neighborBlocked;
@@ -61,6 +64,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
    return s===undefined||s===null?fallback:(flipWork?-s:s);
   };
   const rowTarget=spanRows?.[spanIndex]||rows;
+  const fromEave=!!o.slopeFromEave;
   const kx=slopeAcrossBands?1:1/Math.sqrt(1+slope*slope);
   const kz=slopeAcrossBands?1/Math.sqrt(1+slope*slope):1;
   const w=m.width*kx,rowPitch=(m.length+m.gap)*kz,colPitch=w+m.gap*kx;
@@ -71,20 +75,52 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   // by that slope's own connected-row count — otherwise changing the row count has no effect.
   const depthFor=(n:number)=>(n*m.length+(n-1)*m.gap)*kz+Math.max(0,n-1)*(o.rowGap??0)*kz;
   const lowCap=workMid-ridge,lowEdge=workLo+o.edge;
-  let startLow=clamp(sideStartFor(0,lowCap),lowEdge,lowCap);
-  const lowMin=lowEdge+depthFor(sideRowsFor(0));
-  // If even the default ridge start cannot fit the requested rows, keep the default;
-  // pushing the start further out only empties the slope.
-  if(lowMin<=lowCap)startLow=Math.max(startLow,lowMin);else startLow=lowCap;
   const highCap=workMid+ridge,highEdge=workHi-o.edge;
-  let startHigh=clamp(sideStartFor(1,highCap),highCap,highEdge);
-  const highMax=highEdge-depthFor(sideRowsFor(1));
-  if(highMax>=highCap)startHigh=Math.min(startHigh,highMax);else startHigh=highCap;
+  /** Per-slope band parameters. Normally bands start at the ridge and run to the eave;
+   * with a ventilator they start at the eave and run toward the ridge, so the spare
+   * row lands at the ridge instead of beside the ventilator. */
+  const bandSpec=(side:0|1)=>{
+   const cap=side===0?lowCap:highCap,eave=side===0?lowEdge:highEdge;
+   const toward:1|-1=side===0?1:-1,forward:1|-1=side===0?-1:1;
+   if(fromEave){
+    // sideStarts now measures how far from the eave the first band begins.
+    const s=sideStarts?.[spanIndex*2+side];
+    const distance=Math.max(0,s??0),room=Math.abs(cap-eave)-depthFor(sideRowsFor(side));
+    const used=room>=0?Math.min(distance,room):0;
+    return {start:eave+toward*used,end:cap,direction:toward};
+   }
+   let start=side===0?clamp(sideStartFor(side,cap),eave,cap):clamp(sideStartFor(side,cap),cap,eave);
+   // Reserve room for this slope's connected rows; if even the default ridge start
+   // cannot fit them, keep the default instead of emptying the slope.
+   const minimum=eave-forward*depthFor(sideRowsFor(side));
+   const fits=side===0?minimum<=cap:minimum>=cap;
+   if(fits)start=side===0?Math.max(start,minimum):Math.min(start,minimum);
+   else start=cap;
+   return {start,end:eave,direction:forward};
+  };
+  const lowBand=bandSpec(0),highBand=bandSpec(1);
 
-  const makeBands=(start:number,end:number,direction:1|-1,rowsOverride?:number):Band[]=>{
+  // A ventilator drawn across a slope splits it into an eave-side and a ridge-side
+  // segment. Locate each ventilator band along the working slope axis so the two
+  // segments can use independent connected-row counts.
+  const ventCuts=objects.filter(o=>o.id.startsWith('vent-')).map(o=>{
+   const pts=corners(o).map(pt=>turned?{x:pt.z,z:-pt.x}:pt);
+   const vals=pts.map(pt=>{const v=p.axis==='x'?pt.x:pt.z;return flipWork?-v:v;});
+   return (Math.min(...vals)+Math.max(...vals))/2;
+  });
+  const segmentRows=(side:0|1,z:number,fallback:number)=>{
+   const idx=spanIndex*2+side;
+   const eave=sideEaveRows?.[idx]??0,ridge=sideRidgeRows?.[idx]??0;
+   if(!ventCuts.length||(!eave&&!ridge))return fallback;
+   const cut=ventCuts.reduce((a,b)=>Math.abs(z-b)<Math.abs(z-a)?b:a);
+   const onEave=side===0?z<=cut:z>=cut;
+   return (onEave?eave:ridge)||fallback;
+  };
+
+  const makeBands=(start:number,end:number,direction:1|-1,rowsOverride?:number,rowsAt?:(z:number)=>number):Band[]=>{
    const bands:Band[]=[];let cursor=start;
-   const target=rowsOverride??rowTarget;
    while(direction>0?cursor<end-1e-7:cursor>end+1e-7){
+    const target=rowsAt?rowsAt(cursor):rowsOverride??rowTarget;
     let bandRows=target,depth=0;
     while(bandRows>0){
      depth=(bandRows*m.length+(bandRows-1)*m.gap)*kz;
@@ -117,7 +153,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
    // setback again before allowing it into the final layout.
    const freeCenter=slopeAcrossBands?x:chosenZ;
    const freeSize=slopeAcrossBands?w:chosenDepth;
-   const halfExtent=(slopeAcrossBands?roofW:roofD)/2-o.edge;
+   const halfExtent=(slopeAcrossBands?roofW:roofD)/2-endEdge;
    if(Math.abs(freeCenter)+freeSize/2>halfExtent+1e-7)return {ok:false,side:0};
    const c=local(x,chosenZ),rect={...c,width:w,depth:chosenDepth,yaw:turned?-Math.PI/2:0},v=corners(rect).map(t=>p.axis==='x'?t.x:t.z);
    const side=p.kind==='gable'?(spanIndex*2+(c[p.axis]<mid?0:1)):0;
@@ -140,13 +176,15 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   };
 
   // Helper: optimize columns for one section [section.start, section.end] along working x.
-  const optimizeSectionColumns=(section:AxisSection,activeBands:Band[],centerSection:boolean):number[]=>{
-   const start=Math.max(section.start,-roofW/2+o.edge),end=Math.min(section.end,roofW/2-o.edge);
+  const optimizeSectionColumns=(section:AxisSection,activeBands:Band[],align:'left'|'center'|'right'):number[]=>{
+   const centerSection=align==='center';
+   const start=Math.max(section.start,-roofW/2+endEdge),end=Math.min(section.end,roofW/2-endEdge);
    if(end-start<w-1e-7)return [];
    const fitted=makeColumns(start,end,1);
    if(!fitted.length)return [];
-   const idealOffset=(end-fitted.at(-1)!-w/2)/2;
-   if(!hasConstraints)return centerSection?fitted.map(x=>x+idealOffset):fitted;
+   const base=align==='right'?makeColumns(end,start,-1).reverse():fitted;
+   const idealOffset=(end-base.at(-1)!-w/2)/2;
+   if(!hasConstraints)return centerSection?base.map(x=>x+idealOffset):base;
 
    const candidates:number[][]=[];
    const seen=new Set<string>();
@@ -156,16 +194,20 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
     const key=clipped.map(x=>x.toFixed(7)).join(',');
     if(!seen.has(key)){seen.add(key);candidates.push(clipped);}
    };
-   pushCandidate(fitted);
-   pushCandidate(fitted.map(x=>x+idealOffset));
-   pushCandidate(makeColumns(end,start,-1).reverse());
+   pushCandidate(base);
+   pushCandidate(base.map(x=>x+idealOffset));
+   pushCandidate(align==='right'?fitted:makeColumns(end,start,-1).reverse());
    // Anchor alternatives to both section edges and inset edges for max capacity around shadows/obstacles.
    for(const direction of [1,-1] as const){
     for(let phase=0;phase<12;phase++){
      const offset=phase*colPitch/12;
-     pushCandidate(direction===1?makeColumns(start+offset,end,1):makeColumns(end-offset,start,-1).reverse());
+     const fromLeft=direction===1?makeColumns(start+offset,end,1):makeColumns(end-offset,start,-1).reverse();
+     const fromRight=direction===1?makeColumns(end-offset,start,-1).reverse():makeColumns(start+offset,end,1);
+     pushCandidate(align==='right'?fromRight:fromLeft);
      if(Math.abs(start-section.start)>1e-6||Math.abs(end-section.end)>1e-6){
-      pushCandidate(direction===1?makeColumns(section.start+offset,section.end,1):makeColumns(section.end-offset,section.start,-1).reverse());
+      const wideLeft=direction===1?makeColumns(section.start+offset,section.end,1):makeColumns(section.end-offset,section.start,-1).reverse();
+      const wideRight=direction===1?makeColumns(section.end-offset,section.start,-1).reverse():makeColumns(section.start+offset,section.end,1);
+      pushCandidate(align==='right'?wideRight:wideLeft);
      }
     }
    }
@@ -179,7 +221,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
      if(colTotal){usable+=colTotal;first=Math.min(first,x);last=Math.max(last,x);}
     }
     const metric=usable
-     ?(centerSection?Math.abs((first-w/2-start)-(end-(last+w/2))):(first-w/2-start))
+     ?(centerSection?Math.abs((first-w/2-start)-(end-(last+w/2))):align==='right'?(end-(last+w/2)):(first-w/2-start))
      :Infinity;
     if(usable>bestCount||(usable===bestCount&&metric<bestMetric-1e-7)){
      best=columns;bestCount=usable;bestMetric=metric;
@@ -216,15 +258,17 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   };
 
   // Helper: optimize bands for one section along working z when !slopeAcrossBands (bands parallel to ridge).
-  const optimizeSectionBands=(section:AxisSection,probeColumns:number[],centerSection:boolean):Band[]=>{
-   const start=Math.max(section.start,-roofD/2+o.edge),end=Math.min(section.end,roofD/2-o.edge);
-   const base=makeBands(start,end,1);
+  const optimizeSectionBands=(section:AxisSection,probeColumns:number[],align:'left'|'center'|'right'):Band[]=>{
+   const centerSection=align==='center';
+   const start=Math.max(section.start,-roofD/2+endEdge),end=Math.min(section.end,roofD/2-endEdge);
+   const base=align==='right'?makeBands(end,start,-1).reverse():makeBands(start,end,1);
    if(!base.length)return [];
    const last=base.at(-1)!;
    const idealOffset=(end-last.z-last.depth/2)/2;
    if(!hasConstraints)return centerSection?base.map(b=>({...b,z:b.z+idealOffset})):base;
 
-   const candidates:Band[][]=[base,base.map(b=>({...b,z:b.z+idealOffset})),makeBands(end,start,-1).reverse()];
+   const opposite=align==='right'?makeBands(start,end,1):makeBands(end,start,-1).reverse();
+   const candidates:Band[][]=[base,base.map(b=>({...b,z:b.z+idealOffset})),opposite];
    let best=base,bestCount=-1,bestMetric=Infinity;
    for(const candidate of candidates){
     let usable=0,firstLo=Infinity,lastHi=-Infinity;
@@ -233,7 +277,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
      for(const x of probeColumns)bandTotal+=fitColumn(x,band).chosen;
      if(bandTotal){usable+=bandTotal;firstLo=Math.min(firstLo,band.z-band.depth/2);lastHi=Math.max(lastHi,band.z+band.depth/2);}
     }
-    const metric=usable?(centerSection?Math.abs((firstLo-start)-(end-lastHi)):(firstLo-start)):Infinity;
+    const metric=usable?(centerSection?Math.abs((firstLo-start)-(end-lastHi)):align==='right'?(end-lastHi):(firstLo-start)):Infinity;
     if(usable>bestCount||(usable===bestCount&&metric<bestMetric-1e-7)){
      best=candidate;bestCount=usable;bestMetric=metric;
     }
@@ -275,25 +319,29 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   const columnGroups:number[][]=[];
   if(slopeAcrossBands){
    if(p.kind==='gable'){
-    bands=[...makeBands(startLow,workLo+o.edge,-1,sideRowsFor(0)),...makeBands(startHigh,workHi-o.edge,1,sideRowsFor(1))];
+    bands=[...makeBands(lowBand.start,lowBand.end,lowBand.direction,sideRowsFor(0),z=>segmentRows(0,z,sideRowsFor(0))),
+     ...makeBands(highBand.start,highBand.end,highBand.direction,sideRowsFor(1),z=>segmentRows(1,z,sideRowsFor(1)))];
    }else{
     const high=turned?-p.high:p.high;
-    bands=high>0?makeBands(roofD/2-ridge,-roofD/2+o.edge,-1):makeBands(-roofD/2+ridge,roofD/2-o.edge,1);
+    if(fromEave)bands=high>0?makeBands(-roofD/2+o.edge,roofD/2-ridge,1):makeBands(roofD/2-o.edge,-roofD/2+ridge,-1);
+    else bands=high>0?makeBands(roofD/2-ridge,-roofD/2+o.edge,-1):makeBands(-roofD/2+ridge,roofD/2-o.edge,1);
    }
    const xSections=axisSections(roof,objects,turned,'x');
    for(const section of xSections){
-    const cols=optimizeSectionColumns(section,bands,centered);
+    const cols=optimizeSectionColumns(section,bands,alignment);
     if(cols.length)columnGroups.push(cols);
    }
   }else{
    if(p.kind==='gable'){
-    columnGroups.push(makeColumns(startLow,workLo+o.edge,-1),makeColumns(startHigh,workHi-o.edge,1));
+    columnGroups.push(makeColumns(lowBand.start,lowBand.end,lowBand.direction),makeColumns(highBand.start,highBand.end,highBand.direction));
    }else{
-    columnGroups.push(p.high>0?makeColumns(roofW/2-ridge,-roofW/2+o.edge,-1):makeColumns(-roofW/2+ridge,roofW/2-o.edge,1));
+    const high=turned?-p.high:p.high;
+    if(fromEave)columnGroups.push(high>0?makeColumns(-roofW/2+o.edge,roofW/2-ridge,1):makeColumns(roofW/2-o.edge,-roofW/2+ridge,-1));
+    else columnGroups.push(p.high>0?makeColumns(roofW/2-ridge,-roofW/2+o.edge,-1):makeColumns(-roofW/2+ridge,roofW/2-o.edge,1));
    }
    const probeCols=columnGroups.flat();
    const zSections=axisSections(roof,objects,turned,'z');
-   bands=zSections.flatMap(section=>optimizeSectionBands(section,probeCols,centered));
+   bands=zSections.flatMap(section=>optimizeSectionBands(section,probeCols,alignment));
   }
 
   for(const band of bands)for(const columns of columnGroups){

@@ -112,14 +112,14 @@ export function roofGradient(p:RoofPitch,x:number,z:number){
  const s=(t<mid?1:-1)*percent/100;
  return {sx:p.axis==='x'?s:0,sz:p.axis==='z'?s:0};
 }
-export function pitchedLayout(roof:Size,obstacles:Obstacle[],options:{forbidden?:ShadowZone[];pitch:RoofPitch;module?:ModuleSpec;portrait:boolean;edge:number;ridgeEdge?:number;alignment?:'edge'|'center';gap:number;rowGap?:number;limit?:number;neighborBlocked?:(array:Params)=>boolean}){
- // ridge: setback at the ridge (gable) or the high side (single slope); edge: everywhere else (including interior gutters).
- const {pitch:p,edge,gap}=options,ridge=options.ridgeEdge??edge,m=options.module??lightModule,limit=options.limit??MAX_PROJECT_PANELS;
- if(!validPitch(p,roof)||!validModule(m)||![roof.width,roof.depth,edge,ridge,gap,options.rowGap??0].every(Number.isFinite)||roof.width<=0||roof.depth<=0||edge<0||ridge<0||gap<0||(options.rowGap??0)<0||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('坡屋面或轻质组件参数无效'));
+export function pitchedLayout(roof:Size,obstacles:Obstacle[],options:{forbidden?:ShadowZone[];pitch:RoofPitch;module?:ModuleSpec;portrait:boolean;edge:number;ridgeEdge?:number;ridgeDirectionEdge?:number;slopeFromEave?:boolean;alignment?:'edge'|'center'|'left'|'right';gap:number;rowGap?:number;limit?:number;neighborBlocked?:(array:Params)=>boolean}){
+ // ridge: setback at the ridge (gable) or the high side (single slope); edge: slope-direction eaves; endEdge: gable ends.
+ const {pitch:p,edge,gap}=options,ridge=options.ridgeEdge??edge,endEdge=options.ridgeDirectionEdge??edge,m=options.module??lightModule,limit=options.limit??MAX_PROJECT_PANELS;
+ if(!validPitch(p,roof)||!validModule(m)||![roof.width,roof.depth,edge,ridge,endEdge,gap,options.rowGap??0].every(Number.isFinite)||roof.width<=0||roof.depth<=0||edge<0||ridge<0||endEdge<0||gap<0||(options.rowGap??0)<0||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('坡屋面或轻质组件参数无效'));
  const turned=!options.portrait,local=(x:number,z:number)=>turned?{x:-z,z:x}:{x,z};
  const w=turned?roof.depth:roof.width,d=turned?roof.width:roof.depth;
  const arrays:PVArray[]=[];let count=0,capped=false;
- const centered=p.kind==='gable'&&(options.alignment??'center')==='center';
+ const alignment=options.alignment==='right'?'right':options.alignment==='left'||options.alignment==='edge'?'left':'center';
  const slopeAcrossRows=(p.axis==='z')!==turned;
  const flipWork=turned&&p.axis==='x';
  const spans=p.kind==='gable'?gableSpans(roof,p):[{start:-(p.axis==='x'?roof.width:roof.depth)/2,end:(p.axis==='x'?roof.width:roof.depth)/2,percent:p.percent}];
@@ -133,34 +133,42 @@ export function pitchedLayout(roof:Size,obstacles:Obstacle[],options:{forbidden?
   const stripPositions=(start:number,end:number,direction:1|-1)=>{const values:number[]=[];let boundary=start;while(true){if(direction>0){if(boundary+m.width*kx>end+1e-7)break;values.push(boundary);boundary+=pair+gap*kx;}else{const oneLeft=boundary-m.width*kx;if(oneLeft<end-1e-7)break;const pairLeft=boundary-pair,left=pairLeft>=end-1e-7?pairLeft:oneLeft;values.push(left);boundary=left-gap*kx;}}return values;};
   const workLo=flipWork?-sp.end:sp.start,workHi=flipWork?-sp.start:sp.end,workMid=flipWork?-mid:mid;
 
-  const makeZs=(centerAxis:boolean)=>{
+  const fromEave=!!options.slopeFromEave;
+  const makeZs=(align:'left'|'center'|'right')=>{
    if(p.kind==='gable'&&slopeAcrossRows){
-    return [...rowPositions(workMid-ridge,workLo+edge,-1),...rowPositions(workMid+ridge,workHi-edge,1)];
+    return fromEave
+     ?[...rowPositions(workLo+edge,workMid-ridge,1),...rowPositions(workHi-edge,workMid+ridge,-1)]
+     :[...rowPositions(workMid-ridge,workLo+edge,-1),...rowPositions(workMid+ridge,workHi-edge,1)];
    }
    if(p.kind==='single'&&slopeAcrossRows){
     const high=turned?-p.high:p.high;
+    if(fromEave)return high>0?rowPositions(-d/2+edge,d/2-ridge,1):rowPositions(d/2-edge,-d/2+ridge,-1);
     return high>0?rowPositions(d/2-ridge,-d/2+edge,-1):rowPositions(-d/2+ridge,d/2-edge,1);
    }
-   const base=rowPositions(-d/2+edge,d/2-edge,1);
-   if(centerAxis&&base.length){
-    const offset=(d/2-edge-base.at(-1)!-one/2)/2;
+   const lo=-d/2+endEdge,hi=d/2-endEdge;
+   const base=align==='right'?rowPositions(hi,lo,-1).reverse():rowPositions(lo,hi,1);
+   if(align==='center'&&base.length){
+    const offset=(hi-base.at(-1)!-one/2)/2;
     return base.map(z=>z+offset);
    }
    return base;
   };
-  const makeStrips=(centerAxis:boolean)=>{
+  const makeStrips=(align:'left'|'center'|'right')=>{
    if(p.kind==='gable'&&!slopeAcrossRows){
-    return [...stripPositions(workMid-ridge,workLo+edge,-1),...stripPositions(workMid+ridge,workHi-edge,1)];
+    return fromEave
+     ?[...stripPositions(workLo+edge,workMid-ridge,1),...stripPositions(workHi-edge,workMid+ridge,-1)]
+     :[...stripPositions(workMid-ridge,workLo+edge,-1),...stripPositions(workMid+ridge,workHi-edge,1)];
    }
    if(p.kind==='single'&&!slopeAcrossRows){
+    if(fromEave)return p.high>0?stripPositions(-w/2+edge,w/2-ridge,1):stripPositions(w/2-edge,-w/2+ridge,-1);
     return p.high>0?stripPositions(w/2-ridge,-w/2+edge,-1):stripPositions(-w/2+ridge,w/2-edge,1);
    }
-   const right=w/2-edge;
-   const base=stripPositions(-w/2+edge,right,1);
-   if(centerAxis&&base.length){
+   const lo=-w/2+endEdge,hi=w/2-endEdge;
+   const base=align==='right'?stripPositions(hi,lo,-1).reverse():stripPositions(lo,hi,1);
+   if(align==='center'&&base.length){
     const last=base.at(-1)!;
-    const lastWidth=last+pair<=right+1e-7?pair:m.width*kx;
-    const offset=(right-last-lastWidth)/2;
+    const lastWidth=last+pair<=hi+1e-7?pair:m.width*kx;
+    const offset=(hi-last-lastWidth)/2;
     return base.map(x=>x+offset);
    }
    return base;
@@ -197,9 +205,9 @@ export function pitchedLayout(roof:Size,obstacles:Obstacle[],options:{forbidden?
    }
    return {spanArrays,spanCount,spanCapped};
   };
-  let best=runSpan(makeZs(centered),makeStrips(centered),arrays.length,limit-count);
-  if(centered&&(obstacles.length>0||!!options.neighborBlocked||!!(options.forbidden?.length)||!!roof.outline)&&!best.spanCapped){
-   const edgeRun=runSpan(makeZs(false),makeStrips(false),arrays.length,limit-count);
+  let best=runSpan(makeZs(alignment),makeStrips(alignment),arrays.length,limit-count);
+  if(alignment==='center'&&(obstacles.length>0||!!options.neighborBlocked||!!(options.forbidden?.length)||!!roof.outline)&&!best.spanCapped){
+   const edgeRun=runSpan(makeZs('left'),makeStrips('left'),arrays.length,limit-count);
    if(edgeRun.spanCount>best.spanCount)best=edgeRun;
   }
   arrays.push(...best.spanArrays);

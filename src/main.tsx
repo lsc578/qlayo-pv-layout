@@ -152,7 +152,7 @@ function App() {
   const engine = "three";
   const [historyEpoch,setHistoryEpoch]=useState(0);
   const {roofs,setRoofs,active,setActiveId,roof,moduleSpec,layoutOptions,setLayoutOptions,wallHeight,obstacles,setObstacles,arrays,setArrays,layoutSignature,setLayoutSignature,layoutMessage,setLayoutMessage,setPrevious,
-    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
+    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,globalSlopeEdge,setGlobalSlopeEdge,globalRidgeDirectionEdge,setGlobalRidgeDirectionEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
   const animatedRotation=useAnimatedAngle(viewRotation,historyEpoch);
   const inspector=useRef<HTMLDivElement>(null);
 
@@ -322,7 +322,7 @@ function App() {
       try{action();}finally{layoutInFlight.current=false;setLayoutBusy(false);}
     },0));
   };
-  const edges={edge:globalEdge,ridge:globalRidgeEdge};
+  const edges={edge:globalEdge,ridge:globalRidgeEdge,slope:globalSlopeEdge,ridgeDirection:globalRidgeDirectionEdge};
   const activeEdges=roofLayoutEdges(active,edges);
   const shadowSources=useMemo(()=>layoutShadowSources(roofs,true),[roofs]);
   const currentSignature = layoutSignatureFor(active,edges,shadowSources);
@@ -759,7 +759,18 @@ function App() {
     const current=activeRef.current,pitchNow=current.pitch;
     if(!pitchNow||pitchNow.kind!=='gable'){setSlopePick(null);return;}
     const local=toLocal(point,current);
-    const value=Number((local[pitchNow.axis]).toFixed(4));
+    let value=Number((local[pitchNow.axis]).toFixed(4));
+    // With a ventilator the bands run from the eaves toward the ridge, so the stored
+    // start is a distance from that slope's eave instead of an absolute coordinate.
+    if((current.ventilators??[]).length){
+     const span=gableSpans(current.roof,pitchNow)[Math.floor(side/2)];
+     if(span){
+      const flipWork=!layoutOptions.portrait&&pitchNow.axis==='x';
+      const workValue=flipWork?-value:value;
+      const workEave=side%2===0?(flipWork?-span.end:span.start)+activeEdges.edge:(flipWork?-span.start:span.end)-activeEdges.edge;
+      value=Number(Math.max(0,side%2===0?workValue-workEave:workEave-workValue).toFixed(4));
+     }
+    }
     setLayoutOptions(o=>{
      const current=o.sideStarts??[];const next=Array.from({length:Math.max(side+1,current.length)},(_,i)=>current[i]??null);next[side]=value;
      return {...o,sideStarts:next};
@@ -1333,7 +1344,7 @@ function App() {
       {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} address={projectAddress} sunSettings={sunSettings} electrical={projectDocument.electrical??initialElectricalConfig} yieldConfig={projectDocument.yieldSimulation??initialYieldConfig} aerialImage={reportAerial} onClose={()=>setLayoutReportOpen(false)}/>}
       {openAddon?.early&&openAddon.panel?.(addonContext)}
 
-      {settingsTab&&<GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} onDefaults={v=>setExtra('layoutDefaults',v)} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>}
+      {settingsTab&&<GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} slopeEdge={globalSlopeEdge} ridgeDirectionEdge={globalRidgeDirectionEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} onSlopeEdge={setGlobalSlopeEdge} onRidgeDirectionEdge={setGlobalRidgeDirectionEdge} defaults={defaults} onDefaults={v=>setExtra('layoutDefaults',v)} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>}
 
 
 
@@ -1440,7 +1451,7 @@ function App() {
             })}
            </div>
           </div>}
-          <AutoPanel roofId={active.id} roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
+          <AutoPanel roofId={active.id} roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge} ridgeDirectionEdge={activeEdges.ridgeDirectionEdge} hasVentilator={!!active.ventilators?.length}
             revealExtra={activeCanopyId??(activeLimitIndex===undefined?undefined:`limit-${activeLimitIndex}`)}
             limitSettings={<div className="layout-limit-controls">
               <button type="button" className="layout-limit-action" data-drawing-anchor="layout-limit" disabled={limits.length>=50} onClick={()=>openLimitedArea(active)}>
@@ -1454,10 +1465,11 @@ function App() {
             extraSettings={canHostCanopies(active)&&<RoofCanopyPanel roof={active} modules={moduleCatalog} selected={activeCanopyId}
              disabled={running||stress||layoutAreaOpen} onSelect={id=>setSelectedCanopy(id?{roofId:active.id,id}:undefined)}
              onDraw={id=>openCanopyDrawing(active,id)} onChange={updateCanopyZone} onDelete={deleteCanopyZone}/>}
-            onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride}:r))}
+            onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,...(r.pitch?{slopeEdgeOverride:edgeOverride}:{edgeOverride})}:r))}
             onRidgeEdge={ridgeEdgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,ridgeEdgeOverride}:r))}
-            onResetEdges={active.edgeOverride!==undefined||active.pitch&&active.ridgeEdgeOverride!==undefined
-              ?()=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride:undefined,...(r.pitch?{ridgeEdgeOverride:undefined}:{})}:r))
+            onRidgeDirectionEdge={ridgeDirectionEdgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,ridgeDirectionEdgeOverride}:r))}
+            onResetEdges={active.edgeOverride!==undefined||active.slopeEdgeOverride!==undefined||active.ridgeDirectionEdgeOverride!==undefined||active.pitch&&active.ridgeEdgeOverride!==undefined
+              ?()=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride:undefined,slopeEdgeOverride:undefined,ridgeDirectionEdgeOverride:undefined,...(r.pitch?{ridgeEdgeOverride:undefined}:{})}:r))
               :undefined} onEditArea={()=>{
            if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}
            setMode('top');setNavigationMode('select');setMeasureTool(null);setCanvasMenu(null);setDisplayOpen(false);setSunOpen(false);setOverlayOpen(false);

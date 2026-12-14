@@ -13,7 +13,7 @@ import {readExtras,type ProjectExtras} from './project-extras';
 import {roofCanopyProblem} from './roof-canopy';
 import {validVentilator} from './roof-ventilator';
 /** A project file: the core fields plus the add-on fields (ProjectExtras), which older files may not have. */
-export type WorkspaceFile={version:3;viewRotation?:number;annexHeight?:number;sunSettings?:SunSettings;imageOverlays?:ImageOverlay[];moduleCatalog?:ModuleCatalogItem[];globalEdge?:number;globalRidgeEdge?:number;name:string;address?:string;hasRegions?:boolean;roofs:RoofDesign[];activeId:string;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage}&Partial<ProjectExtras>;
+export type WorkspaceFile={version:3;viewRotation?:number;annexHeight?:number;sunSettings?:SunSettings;imageOverlays?:ImageOverlay[];moduleCatalog?:ModuleCatalogItem[];globalEdge?:number;globalRidgeEdge?:number;globalSlopeEdge?:number;globalRidgeDirectionEdge?:number;name:string;address?:string;hasRegions?:boolean;roofs:RoofDesign[];activeId:string;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage}&Partial<ProjectExtras>;
 export function parseWorkspace(text:string):WorkspaceFile {
  const raw=JSON.parse(text);
  if(raw.version!==3){const p=parseProject(text),r={...newRoof(),northAngle:p.baseImage?.northAngle,roof:p.roof,obstacles:p.obstacles,arrays:p.arrays,moduleSpec:p.module,layoutOptions:p.rules,flatHeight:undefined,wallHeight:p.wallHeight};const b=p.baseImage;
@@ -31,7 +31,7 @@ export function parseWorkspace(text:string):WorkspaceFile {
  if(p.hasRegions!==undefined&&typeof p.hasRegions!=='boolean')throw new Error(tx('区域状态无效'));
  if(!Array.isArray(p.roofs)||!p.roofs.length||p.roofs.length>50||new Set(p.roofs.map(r=>r.id)).size!==p.roofs.length)throw new Error(tx('屋面数量或标识无效'));
  for(const r of p.roofs){
-  if([r.edgeOverride,r.ridgeEdgeOverride].some(edge=>edge!==undefined&&(!Number.isFinite(edge)||edge<0||edge>20)))throw new Error(tx('单独设置的屋面边距无效'));
+  if([r.edgeOverride,r.ridgeEdgeOverride,r.slopeEdgeOverride,r.ridgeDirectionEdgeOverride].some(edge=>edge!==undefined&&(!Number.isFinite(edge)||edge<0||edge>20)))throw new Error(tx('单独设置的屋面边距无效'));
   if(r.shadingOnly!==undefined&&typeof r.shadingOnly!=='boolean')throw new Error(tx('遮挡状态无效'));
   if(r.shadingOnly&&r.carport)throw new Error(tx('车棚不能设为障碍建筑'));
   if(r.roof?.outline&&(r.carport||(r.pitch&&r.pitch.kind!=='gable')))throw new Error(tx('多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑'));
@@ -66,6 +66,9 @@ export function parseWorkspace(text:string):WorkspaceFile {
  if(p.globalEdge===undefined)p.globalEdge=p.roofs[0].layoutOptions.edge;
  if(!Number.isFinite(p.globalEdge)||p.globalEdge<0||p.globalEdge>20)throw new Error(tx('全局屋面边距无效'));
  if(p.globalRidgeEdge!==undefined&&(!Number.isFinite(p.globalRidgeEdge)||p.globalRidgeEdge<0||p.globalRidgeEdge>20))throw new Error(tx('全局屋脊边距无效'));
+ if(p.globalSlopeEdge===undefined)p.globalSlopeEdge=p.globalEdge;
+ if(p.globalRidgeDirectionEdge===undefined)p.globalRidgeDirectionEdge=p.globalEdge;
+ if([p.globalSlopeEdge,p.globalRidgeDirectionEdge].some(edge=>!Number.isFinite(edge)||edge<0||edge>20))throw new Error(tx('全局屋面边距无效'));
  if(totals(p.roofs).count>MAX_PROJECT_PANELS)throw new Error(tx('项目组件总数超过 {0}',MAX_PROJECT_PANELS));
  if(p.baseImage){const r=p.roofs[0];validateProject({version:2,name:p.name,roof:r.roof,obstacles:[],arrays:[],module:r.moduleSpec,rules:r.layoutOptions,wallHeight:r.wallHeight,solarHour:p.solarHour,backgroundColor:p.backgroundColor,groundColor:p.groundColor,baseImage:p.baseImage},r.pitch?6:MAX_FLAT_TABLE_ROWS);}
  if(!p.roofs.some(r=>r.id===p.activeId))p.activeId=p.roofs[0].id;
