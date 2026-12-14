@@ -65,6 +65,26 @@ export function snapDrawingPoint(point:Point,outlines:Point[][],unit:number,axis
 }
 
 /**
+ * Snap a drawing point onto the nearest ridge segment (in drawing coordinates).
+ * The projection is clamped to the segment, so the two ends are snap targets too.
+ * `radius` is in pixels and scaled by `unit` (drawing units per pixel).
+ */
+export function snapToRidgeLine(
+  point:Point,
+  ridges:readonly (readonly [Point,Point])[],
+  unit:number,
+  radius=12,
+):{point:Point;index:number}|undefined{
+ let best:Point|undefined,bestGap=radius*unit,index=-1;
+ ridges.forEach(([a,b],i)=>{
+  const target=projection(point,[a,b]);
+  const gap=distance(point,target);
+  if(gap<=bestGap){best=target;bestGap=gap;index=i;}
+ });
+ return best?{point:best,index}:undefined;
+}
+
+/**
  * Align a polygon vertex against ONLY the vertices of the same polygon,
  * along screen horizontal/vertical axes (respecting canvas rotation `angleRad`).
  * Supports dual-axis intersection snapping and optional orthogonal lock (`orthoFrom`).

@@ -12,7 +12,7 @@ type Props={
  arrayDimensions:boolean;onArrayDimensions:(v:boolean)=>void;
  showGrid:boolean;onShowGrid:(v:boolean)=>void;
  showSpanLabels:boolean;onShowSpanLabels:(v:boolean)=>void;
- stressCount:3000|5000|10000;onStressCount:(value:3000|5000|10000)=>void;
+ stressCount:3000|5000|10000|16000;onStressCount:(value:3000|5000|10000|16000)=>void;
  backgroundColor:string;groundColor:string;quality:import('./render-options').RenderQuality;guides:boolean;stress:boolean;running:boolean;
  progress:string;report:PerformanceReport|null;count:number;
  onBackground:(value:string)=>void;onGround:(value:string)=>void;onQuality:(value:import('./render-options').RenderQuality)=>void;
@@ -59,6 +59,6 @@ export function DisplayPopover(props:Props){
   {props.arrayDimensions&&<p className="sun-readout">{tx('2D 中选择阵列，显示角点到屋面两边的定位尺寸 · m')}</p>}
   <label className="checkline"><input type="checkbox" checked={colourBlind} onChange={e=>setColourBlind(e.target.checked)}/>{tx('色盲友好配色')}</label>
   {colourBlind&&<p className="sun-readout">{tx('画布与电气图换用红绿色盲也能分清的颜色')}</p>}
-  {devMode()&&<details className="display-advanced"><summary>{tx('性能验证')}</summary><p>{stress?tx('当前：{0} 块独立测试场景',props.stressCount):tx('当前：项目场景，{0} 块组件',count)}</p><select aria-label={tx('测试组件数量')} disabled={running} value={props.stressCount} onChange={e=>props.onStressCount(Number(e.target.value) as 3000|5000|10000)}>{[3000,5000,10000].map(n=><option key={n} value={n}>{n} {tx('块')}</option>)}</select><button disabled={running} onClick={props.onStartTest}>{tx('开始测试')}</button>{running&&<button onClick={props.onStopTest}>{tx('停止测试')}</button>}{stress&&!running&&<button onClick={props.onResetTest}>{tx('返回项目场景')}</button>}<p role="status">{progress}</p>{report&&<div className="performance-result"><strong>{report.passed?tx('达到本轮目标'):tx('未达到本轮目标')}</strong><p>{tx('平均')} {report.medianFps.toFixed(1)} FPS · P95 {report.medianP95Ms.toFixed(1)} ms</p><p>{report.calls} {tx('次绘制 ·')} {report.triangles.toLocaleString()} {tx('三角形')}</p></div>}</details>}
+  {devMode()&&<details className="display-advanced"><summary>{tx('性能验证')}</summary><p>{stress?tx('当前：{0} 块独立测试场景',props.stressCount):tx('当前：项目场景，{0} 块组件',count)}</p><select aria-label={tx('测试组件数量')} disabled={running} value={props.stressCount} onChange={e=>props.onStressCount(Number(e.target.value) as 3000|5000|10000|16000)}>{[3000,5000,10000,16000].map(n=><option key={n} value={n}>{n} {tx('块')}</option>)}</select><button disabled={running} onClick={props.onStartTest}>{tx('开始测试')}</button>{running&&<button onClick={props.onStopTest}>{tx('停止测试')}</button>}{stress&&!running&&<button onClick={props.onResetTest}>{tx('返回项目场景')}</button>}<p role="status">{progress}</p>{report&&<div className="performance-result"><strong>{report.passed?tx('达到本轮目标'):tx('未达到本轮目标')}</strong><p>{tx('平均')} {report.medianFps.toFixed(1)} FPS · P95 {report.medianP95Ms.toFixed(1)} ms</p><p>{report.calls} {tx('次绘制 ·')} {report.triangles.toLocaleString()} {tx('三角形')}</p></div>}</details>}
  </section>;
 }

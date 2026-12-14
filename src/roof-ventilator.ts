@@ -32,11 +32,31 @@ export type RoofVentilator = {
   followRoof: boolean;
   /** Whether the two top slopes carry PV modules. */
   panels: boolean;
+  /** Max modules per row along the ridge on each top slope; 0/undefined = auto-fit. */
+  panelMaxColumns?: number;
+  /** Module orientation on the top slopes. true = portrait (long side down-slope), false = landscape (long side along the ridge). */
+  panelPortrait?: boolean;
+  /** Setback from the ventilator ridge before panels start, metres (屋脊间距). */
+  panelRidgeEdge?: number;
+  /** Front-back group spacing between down-slope rows, metres (前后组间距). */
+  panelRowGap?: number;
+  /** Left-right spacing between modules along the ridge, metres (左右间距). */
+  panelGap?: number;
+  /** Cantilever past the ventilator eave, perpendicular to the ridge (metres). */
+  panelOverhang?: number;
 };
 
 export const DEFAULT_VENTILATOR_HEIGHT = 1.6;
 export const DEFAULT_VENTILATOR_WIDTH = 1.5;
 export const DEFAULT_VENTILATOR_SLOPE = 10;
+/** Panels may cantilever 30 cm past the ventilator edge in the non-ridge direction. */
+export const DEFAULT_VENTILATOR_OVERHANG = 0.3;
+/** Roof-style defaults for top-panel layout (mirroring屋顶布置). */
+export const DEFAULT_VENTILATOR_PANEL_MAX_COLUMNS = 0;
+export const DEFAULT_VENTILATOR_RIDGE_EDGE = 0.15;
+export const DEFAULT_VENTILATOR_ROW_GAP = 0;
+/** Between-group lateral gap, mirroring the roof layout's default 左右间距. */
+export const DEFAULT_VENTILATOR_GROUP_GAP = 1;
 
 export function newVentilator(a: Point, b: Point, index = 1, name?: string): RoofVentilator {
   return {
@@ -64,7 +84,13 @@ export function validVentilator(v: RoofVentilator): boolean {
     v.widthRight >= 0.2 && v.widthRight <= 20 &&
     v.height >= 0.2 && v.height <= 20 &&
     finite(v.slope) && v.slope >= 0 && v.slope <= 60 &&
-    typeof v.linked === 'boolean' && typeof v.followRoof === 'boolean' && typeof v.panels === 'boolean';
+    typeof v.linked === 'boolean' && typeof v.followRoof === 'boolean' && typeof v.panels === 'boolean' &&
+    (v.panelMaxColumns === undefined || (Number.isInteger(v.panelMaxColumns) && v.panelMaxColumns >= 0 && v.panelMaxColumns <= 100)) &&
+    (v.panelPortrait === undefined || typeof v.panelPortrait === 'boolean') &&
+    (v.panelRidgeEdge === undefined || (finite(v.panelRidgeEdge) && v.panelRidgeEdge >= 0 && v.panelRidgeEdge <= 20)) &&
+    (v.panelRowGap === undefined || (finite(v.panelRowGap) && v.panelRowGap >= 0 && v.panelRowGap <= 100)) &&
+    (v.panelGap === undefined || (finite(v.panelGap) && v.panelGap >= 0 && v.panelGap <= 20)) &&
+    (v.panelOverhang === undefined || (finite(v.panelOverhang) && v.panelOverhang >= 0 && v.panelOverhang <= 1));
 }
 
 /** Unit vector along the ventilator ridge and its left-hand normal. */
@@ -152,6 +178,17 @@ export function ventilatorObstacle(v: RoofVentilator, options: { keepout?: boole
  * Derive top-panel arrays for the two slopes when `v.panels` is true. Each slope is
  * a flat plane whose `surface` gradient points down-slope; module columns run along
  * the ventilator ridge (three.js yaw aligns the array local X with the ridge).
+ *
+ * Parameters mirror the roof-layout controls:
+ *  - `panelMaxColumns` (每排最多): modules per group along the ridge; 0 = one group.
+ *  - `panelPortrait` (横竖): true = portrait (module long side down-slope), false = landscape.
+ *  - `panelRidgeEdge` (屋脊间距): setback from the ventilator ridge down the slope.
+ *  - `panelRowGap` (前后组间距): extra spacing between down-slope rows.
+ *  - `panelGap` (左右间距): gap between neighbouring column groups along the ridge.
+ * Within a group the module seam (`module.gap`) is used. Groups are emitted as
+ * separate arrays so the roof's "每排最多" grouping is reproduced exactly.
+ * On the eave side the array may cantilever `panelOverhang` (default 30 cm) past
+ * the ventilator edge, perpendicular to the ridge.
  */
 export function ventilatorTopArrays(
   v: RoofVentilator,
@@ -167,6 +204,42 @@ export function ventilatorTopArrays(
   // Choose azimuth so three.js yaw = rad(180 - azimuth) aligns local X with the ridge.
   const yawLocal = Math.atan2(-uz, ux);
   const azimuth = ((180 - yawLocal * 180 / Math.PI) % 360 + 360) % 360;
+  const portrait = v.panelPortrait ?? true;
+  const seam = module.gap;                             // 组内拼缝
+  const groupGap = v.panelGap ?? DEFAULT_VENTILATOR_GROUP_GAP; // 左右间距 = 组间距
+  const rowGap = v.panelRowGap ?? DEFAULT_VENTILATOR_ROW_GAP; // 前后组间距
+  const ridgeEdge = v.panelRidgeEdge ?? DEFAULT_VENTILATOR_RIDGE_EDGE; // 屋脊间距
+  const overhang = v.panelOverhang ?? DEFAULT_VENTILATOR_OVERHANG;     // 非屋脊悬挑
+  const moduleAcross = portrait ? module.width : module.length; // 沿屋脊方向的组件宽
+  const moduleDown = portrait ? module.length : module.width;   // 坡向方向的组件深
+  const colStep = moduleAcross + seam;                 // 组内每列占宽
+  const rowDepth = moduleDown + seam + rowGap;         // 坡向每排占深
+  // Both ridge ends keep a small geometric inset so panels never hang off the gable.
+  const endInset = 0.15;
+  const usableLength = Math.max(0, length - endInset * 2);
+  const perGroup = v.panelMaxColumns && v.panelMaxColumns > 0 ? v.panelMaxColumns : 0;
+  // Fill the ridge with columns, inserting the lateral gap whenever a group is full.
+  const centers: number[] = []; // offsets along the ridge from the ventilator centre
+  if (usableLength > 0 && moduleAcross <= usableLength + 1e-9) {
+    let pos = -usableLength / 2 + moduleAcross / 2; // first column centre
+    centers.push(pos);
+    for (let n = 1; n < 1000; n++) {
+      // n is the index of the column about to be placed. When the previous
+      // group has just filled up, insert the lateral gap before this column.
+      const newGroup = perGroup > 0 && n % perGroup === 0;
+      pos += colStep + (newGroup ? groupGap - seam : 0);
+      if (pos + moduleAcross / 2 > usableLength / 2 + 1e-9) break;
+      centers.push(pos);
+    }
+  }
+  const split = (): number[][] => {
+    if (!centers.length) return [];
+    if (!perGroup) return [centers];
+    const groups: number[][] = [];
+    for (let i = 0; i < centers.length; i += perGroup) groups.push(centers.slice(i, i + perGroup));
+    return groups;
+  };
+  const groups = split();
   const arrays: PVArray[] = [];
   const sides: Array<{ sign: 1 | -1; width: number; label: string }> = [
     { sign: 1, width: v.widthLeft, label: '左坡' },
@@ -174,35 +247,35 @@ export function ventilatorTopArrays(
   ];
   for (const side of sides) {
     if (side.width < 0.5) continue;
-    const inset = 0.15;
-    const usable = side.width - inset * 2;
-    const rowDepth = module.length + module.gap;
-    const rows = Math.max(0, Math.floor(usable / rowDepth));
-    if (!rows) continue;
-    const colWidth = module.width + module.gap;
-    const columns = Math.max(1, Math.floor((length - inset * 2) / colWidth));
+    // Down-slope span: ridge setback on the inner edge, cantilever on the eave edge.
+    const usable = Math.max(0, side.width + overhang - ridgeEdge);
+    const rows = Math.max(0, Math.floor((usable + 1e-9) / rowDepth));
+    if (!rows || !groups.length) continue;
     // Panel local X runs along the ridge (gradient 0); local Z runs along +n (left
     // normal). Down-slope gradient along that axis is -slope*sign.
     const sx = 0;
     const sz = -slope * side.sign;
-    const midOffset = (rows * rowDepth) / 2;
-    // Panel centre sits midOffset out from the ridge on this slope; its height is
-    // the plane value there. geometry() adds sx/sz times the local grid offsets.
+    const groupDepth = rows * moduleDown + (rows - 1) * (seam + rowGap);
+    const midOffset = ridgeEdge + groupDepth / 2;
+    // Centre height is the plane value at midOffset; geometry() adds sx/sz offsets.
     const centerHeight = ridgeHeight - slope * midOffset;
-    // Offset the array centre from the ridge along +n*sign.
-    const px = c.x + nx * side.sign * midOffset;
-    const pz = c.z + nz * side.sign * midOffset;
-    arrays.push({
-      id: `${v.id}-top-${side.sign > 0 ? 'l' : 'r'}`,
-      name: `${v.name} ${tx(side.label)}`,
-      x: px, z: pz,
-      rows, columns,
-      tilt: 0, portrait: true,
-      azimuth,
-      connectedRows: true,
-      module: { ...module },
-      surface: { sx, sz, height: centerHeight },
-    } as PVArray);
+    groups.forEach((cols, gi) => {
+      const along = (cols[0] + cols[cols.length - 1]) / 2;
+      const px = c.x + ux * along + nx * side.sign * midOffset;
+      const pz = c.z + uz * along + nz * side.sign * midOffset;
+      arrays.push({
+        id: `${v.id}-top-${side.sign > 0 ? 'l' : 'r'}-${gi + 1}`,
+        name: `${v.name} ${tx(side.label)} ${gi + 1}`,
+        x: px, z: pz,
+        rows, columns: cols.length,
+        tilt: 0, portrait,
+        azimuth,
+        connectedRows: true,
+        module: { ...module },
+        rowGap,
+        surface: { sx, sz, height: centerHeight },
+      } as PVArray);
+    });
   }
   return arrays;
 }

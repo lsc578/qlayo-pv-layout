@@ -47,11 +47,14 @@ export function geometry(p: Params) {
   if(p.surface){
     const {sx,sz,height}=p.surface;
     const kx=1/Math.sqrt(1+sx*sx),kz=1/Math.sqrt(1+sz*sz);
+    // Column gap is the module seam; row gap adds front-back spacing on top of
+    // the seam. Omitted rowGap keeps the legacy behaviour exactly.
+    const rowStep=l+m.gap+(p.rowGap??0);
     const width=(p.columns*w+(p.columns-1)*m.gap)*kx;
-    const depth=(p.rows*l+(p.rows-1)*m.gap)*kz;
+    const depth=(p.rows*l+(p.rows-1)*(m.gap+(p.rowGap??0)))*kz;
     const panels=Array.from({length:p.rows*p.columns},(_,i)=>{
       const x=((i%p.columns)*(w+m.gap)-(p.columns-1)*(w+m.gap)/2)*kx;
-      const z=(Math.floor(i/p.columns)*(l+m.gap)-(p.rows-1)*(l+m.gap)/2)*kz;
+      const z=(Math.floor(i/p.columns)*rowStep-(p.rows-1)*rowStep/2)*kz;
       return {x,z,y:height+PITCHED_PANEL_OFFSET+sx*x+sz*z};
     });
     return {w,l,width,depth,panels,yaw:rad(180-p.azimuth),tilt:-Math.atan(sz),roll:Math.atan(sx)};

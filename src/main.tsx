@@ -94,7 +94,8 @@ import "./theme/install";
 import {ModulePicker} from './module-library-panel';
 import {NewProjectDialog,CanvasObjectMenu} from './workspace-dialogs';
 import {VentilatorDialog} from './ventilator-dialog';
-import {newVentilator, validVentilator, type RoofVentilator} from './roof-ventilator';
+import {VentilatorLayoutPanel} from './ventilator-layout-panel';
+import {newVentilator, validVentilator, ventilatorTopArrays, type RoofVentilator} from './roof-ventilator';
 import {effectiveObstacles, worldVentilator} from './roof-project';
 import {defaultSharedModule,projectDefaultModule,sameModule,type ModuleCatalogItem} from './module-library';
 import {readModuleLibrary} from './saved-module-library';
@@ -274,7 +275,7 @@ function App() {
     [eyeLevel, setEyeLevel] = useState(false),
     [reset, setReset] = useState(0);
   const [fitSignal,setFitSignal]=useState(0);
-  const [stressCount,setStressCount]=useState<3000|5000|10000>(3000);
+  const [stressCount,setStressCount]=useState<3000|5000|10000|16000>(3000);
   const [quality, setQuality] = useState<import('./render-options').RenderQuality>(coreEdition?'fine':'standard'),
     [guides, setGuides] = useState(false),
     [stress, setStress] = useState(false),
@@ -1284,6 +1285,21 @@ function App() {
     const vent=(active.ventilators??[]).find(v=>v.id===id);
     if(vent)setVentilatorDraft({vent,editing:true});
   };
+  /** Live-edit one ventilator's top layout: recompute only its derived arrays.
+   *  Top panels do not change the ventilator footprint or shading, so the roof layout
+   *  (and its signature) is intentionally left untouched. */
+  const patchVentilatorTop=(id:string,patch:Partial<RoofVentilator>)=>{
+    setRoofs(rs=>rs.map(r=>{
+      if(r.id!==active.id)return r;
+      const next=(r.ventilators??[]).map(v=>v.id===id?{...v,...patch}:v);
+      const kept=r.arrays.filter(a=>!a.id.startsWith(id+'-top-'));
+      let tops:import('./domain').PVArray[]=[];
+      const vent=next.find(v=>v.id===id);
+      if(vent?.panels)tops=ventilatorTopArrays(vent,r.pitch,r.roof,moduleSpec);
+      return {...r,ventilators:next,arrays:[...kept,...tops]};
+    }));
+    setFileMessage(tx('已更新气楼顶面布置'));
+  };
   const deleteVentilator=(ids:string[])=>{
     const removed=new Set(ids);
     setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...r,ventilators:(r.ventilators??[]).filter(v=>!removed.has(v.id)),arrays:r.arrays.filter(a=>!ids.some(id=>a.id.startsWith(id+'-top-'))),previous:null,layoutSignature:''}));
@@ -1449,6 +1465,7 @@ function App() {
           }} options={{...layoutOptions,carport:active.carport,pitch:active.pitch,module:moduleSpec,roofYaw:geographicYaw(active)}} onChange={v=>{const {module,roofYaw,pitch,carport,...rules}=v;if(!active.pitch&&!active.carport&&(rules.frontHeight??DEFAULT_FRONT_HEIGHT)!==(layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT))setArrays(as=>as.map(a=>a.surface||a.mounting?a:{...a,frontHeight:rules.frontHeight??DEFAULT_FRONT_HEIGHT}));setLayoutOptions(rules);}} disabled={stress||running||layoutAreaOpen} slopePick={slopePick!==null?{side:slopePick}:null} onPickSlopeStart={pickSlopeStart} onClearSlopeStart={side=>{setLayoutOptions(o=>{const current=o.sideStarts??[];const next=Array.from({length:Math.max(side+1,current.length)},(_,i)=>current[i]??null);next[side]=null;return {...o,sideStarts:next};});setFileMessage(tx('已清除坡面起点，请重新运行布置'));}}/></section>
 
           </>}
+          {!!active.ventilators?.length&&!active.shadingOnly&&<VentilatorLayoutPanel roof={active} module={moduleSpec} disabled={stress||running||layoutAreaOpen} onPatch={patchVentilatorTop}/>}
           </div>
           {panel==='electrical'&&<div className="electrical-inspector">
            <ElectricalPanel dcCapacity={total.capacity} config={projectDocument.electrical??initialElectricalConfig} disabled={viewOnly||running||stress} onChange={v=>setExtra('electrical',v)}/>

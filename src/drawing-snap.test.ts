@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {snapAlignedOutline,snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint} from './drawing-snap';
+import type {Point} from './domain';
+import {snapAlignedOutline,snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint,snapToRidgeLine} from './drawing-snap';
 import {horizonCalibrationAngle} from './image-editor';
 
 const rectangle=(x:number,z:number,width:number,height:number)=>[
@@ -88,4 +89,27 @@ it('uses the outline intersection without losing the horizontal polygon guide',(
  expect(snap?.guides[0]).toMatchObject({axis:'horizontal',to:{x:8,z:8}});
  const parallel=[{x:0,z:12},{x:40,z:12},{x:40,z:40}];
  expect(snapAlignedOutline(cursor,alignment,[parallel],1)).toEqual(alignment);
+});
+
+describe('屋脊线吸附',()=>{
+ const ridges:[Point,Point][]=[[{x:0,z:0},{x:100,z:0}],[{x:0,z:40},{x:100,z:40}]];
+ it('在容差内投影到最近的屋脊线',()=>{
+  const snap=snapToRidgeLine({x:50,z:3},ridges,1);
+  expect(snap).toBeDefined();
+  expect(snap!.point.z).toBeCloseTo(0,6);
+  expect(snap!.index).toBe(0);
+  const snap2=snapToRidgeLine({x:50,z:38},ridges,1);
+  expect(snap2!.index).toBe(1);
+ });
+ it('端点也可吸附，投影被夹取在线段范围内',()=>{
+  expect(snapToRidgeLine({x:-2,z:1},ridges,1)!.point).toEqual({x:0,z:0});
+  expect(snapToRidgeLine({x:104,z:39},ridges,1)!.point.x).toBeCloseTo(100,6);
+ });
+ it('超出容差不吸附，且容差随像素比例缩放',()=>{
+  expect(snapToRidgeLine({x:50,z:20},ridges,1)).toBeUndefined();
+  expect(snapToRidgeLine({x:50,z:20},ridges,2)).toBeDefined();
+ });
+ it('按 Alt 取消时由调用方跳过，空屋脊线返回 undefined',()=>{
+  expect(snapToRidgeLine({x:50,z:2},[],1)).toBeUndefined();
+ });
 });

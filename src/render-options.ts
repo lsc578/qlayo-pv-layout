@@ -29,7 +29,7 @@ export type VisualOptions = {
   sunPreviewTime?:string|null;
   northAngle?: number;
   quality?: RenderQuality;
-  stressCount?: 3000 | 5000 | 10000;
+  stressCount?: 3000 | 5000 | 10000 | 16000;
   backgroundColor?: string;
   groundColor?: string;
   realistic: boolean;

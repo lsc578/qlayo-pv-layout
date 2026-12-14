@@ -18,8 +18,8 @@ import {validBaseImageCrop,type BaseImage} from './base-image';
 import { corners, overlaps, DEFAULT_ANNEX_PARAPET_HEIGHT, type Point, type Rect, type Obstacle } from './domain';
 import { newRoof, carportFromPrevious, roofFromPrevious, roofRect, toLocal, toWorld, worldObstacle, type RoofDesign, projectBounds } from './roof-project';
 import { rectangleFromThree, metricRect, worldToImage, containsRect, imageToWorld } from './drawing-geometry';
-import {snapAlignedOutline,snapDrawingEdge,snapDrawingPoint,snapPolygonPoint,type SnapGuide} from './drawing-snap';
-import {clipLineToPolygon,gableOuterLoop,gablePlanLines} from './gable-geometry';
+import {snapAlignedOutline,snapDrawingEdge,snapDrawingPoint,snapPolygonPoint,snapToRidgeLine,type SnapGuide} from './drawing-snap';
+import {clipLineToPolygon,gableOuterLoop,gablePlanLines,roofRidgeLines} from './gable-geometry';
 import {MIN_GABLE_SPAN,splitGableSpans} from './pitched-roof';
 import { usePdfPatch } from './pdf-patch';
 import {coreEdition,tx} from './i18n';
@@ -97,7 +97,7 @@ export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layo
  const [tool,setTool]=useState<'roof'|'carport'|'obstacle'|'keepout'|'select'>(initialTool??'roof');
  const fixedCarport=coreEdition&&tool==='carport'&&intent==='create'&&draftRegion?.carport;
  const carportWidth=fixedCarport&&draftRegion?carportSpan(fixedCarport,draftRegion.moduleSpec).totalWidth:undefined;
- const [points,setPoints]=useState<Point[]>([]),[hover,setHover]=useState<Point>(),[notice,setNotice]=useState(ridgeOnly?tx('在当前屋面图上点选屋脊线起点'):cuttingSpans?tx('在屋面内点击天沟位置添加切割线，拖动可微调，完成后确认'):horizonOnly?tx('沿底图参考边点击两点，将其旋转为水平方向'):cropping?tx('沿要保留的底图范围逐点圈选'):fixedCarport?tx('点选车棚长边两端，长度按组件间距吸附'):tx('先点一条边的两个端点，再点第三点确定宽度'));
+ const [points,setPoints]=useState<Point[]>([]),[hover,setHover]=useState<Point>(),[notice,setNotice]=useState(ridgeOnly?tx(intent==='ventilator'?'沿屋面屋脊线点选气楼起点，自动吸附（按 Alt 取消）':'在当前屋面图上点选屋脊线起点'):cuttingSpans?tx('在屋面内点击天沟位置添加切割线，拖动可微调，完成后确认'):horizonOnly?tx('沿底图参考边点击两点，将其旋转为水平方向'):cropping?tx('沿要保留的底图范围逐点圈选'):fixedCarport?tx('点选车棚长边两端，长度按组件间距吸附'):tx('先点一条边的两个端点，再点第三点确定宽度'));
  const [pointRedo,setPointRedo]=useState<Point[]>([]),[editRedo,setEditRedo]=useState<Rect>();
  const undo=()=>{if(ridgeOnly){if(ridgePoints.length)setRidgePoints([]);else finish();return;}if(horizonPicking){if(horizonPoints.length)setHorizonPoints([]);else if(horizonOnly)finish();else setHorizonPicking(false);return;}if(cuttingSpans){setCutPositions(cs=>cs.slice(0,-1));return;}if(pendingRect){setPendingRedo(pendingRect);setPendingRect(undefined);return;}if(points.length){setPointRedo(p=>[...p,points[points.length-1]]);setPoints(p=>p.slice(0,-1));}else if(edited){setEditRedo(edited);resize.current=undefined;setEdited(undefined);}else if(!embedded&&!cropping){onUndo();setNotice(tx('已撤销上一步'));}};
  const redo=()=>{if(pendingRedo){setPendingRect(pendingRedo);setPendingRedo(undefined);return;}if(pointRedo.length){setPoints(p=>[...p,pointRedo[pointRedo.length-1]]);setPointRedo(p=>p.slice(0,-1));}else if(editRedo){setEdited(editRedo);setEditRedo(undefined);}else if(!embedded&&!cropping)onRedo();};
@@ -106,6 +106,17 @@ export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layo
  const svg=useRef<SVGSVGElement>(null),worldGroup=useRef<SVGGElement>(null),space=useRef(false),pan=useRef<{x:number;y:number;view:View}|undefined>(undefined);
  const [view,setView]=useState<View>(initialView??{x:0,y:0,width:base.width,height:base.height}),[pixels,setPixels]=useState(0);
  const unit=view.width/Math.max(1,pixels),active=draftRegion??roofs.find(r=>r.id===activeId)??roofs[0],activeObject=active.obstacles.find(o=>o.id===activeObjectId);
+ // Roof ridge lines in drawing (image) coordinates, used as snap targets when drawing a ventilator.
+ const ridgeSnapLines=useMemo<[Point,Point][]>(()=>{
+  if(intent!=='ventilator'||!base.metersPerPixel||!active.pitch||active.pitch.kind!=='gable')return [];
+  return roofRidgeLines(active.roof,active.pitch).map(([a,b]):[Point,Point]=>[
+   worldToImage(toWorld(a,active),outlineCoordinates),worldToImage(toWorld(b,active),outlineCoordinates),
+  ]);
+ },[intent,base.metersPerPixel,active,outlineCoordinates]);
+ const applyRidgeSnap=(p:Point,skip=false):Point=>{
+  if(intent!=='ventilator'||skip||altDown||!ridgeSnapLines.length)return p;
+  return snapToRidgeLine(p,ridgeSnapLines,unit)?.point??p;
+ };
  const polygonAllowed=!!layoutArea||tool==='obstacle'&&!!(building||draftObject?.topLayout)||(tool==='roof'&&!draftObject&&!active.carport&&active.pitch?.kind!=='single');
  const showDimensions=allowRoofDimensions&&embedded&&intent==='create'&&tool==='roof'&&!active.carport&&!active.shadingOnly&&!polygonMode;
  const [dimensions,setDimensions]=useState({length:'',width:''});
@@ -158,8 +169,9 @@ export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layo
  function point(p:Point,skipSnap=false){
   if(ridgeOnly){
    if(!base.metersPerPixel){setNotice(tx('请先标定底图比例尺'));return;}
-   if(!ridgePoints.length){setRidgePoints([p]);setNotice(tx('点击屋脊线的另一端'));return;}
-   commitRidge(p);return;
+   const target=applyRidgeSnap(p,skipSnap);
+   if(!ridgePoints.length){setRidgePoints([target]);setNotice(intent==='ventilator'?tx('已吸附屋脊线，点击气楼另一端（按 Alt 取消吸附）'):tx('点击屋脊线的另一端'));return;}
+   commitRidge(target);return;
   }
   if(horizonPicking){
    if(!horizonPoints.length){setHorizonPoints([p]);setNotice(tx('点击参考边的另一端，将该方向旋转为水平'));return;}
@@ -338,7 +350,8 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
  const polySnap=activePolyMode&&hover?computePolygonSnap(hover,points,altDown):undefined;
  const drawingSnap=!horizonPicking&&!cuttingSpans&&!cropping&&!editing&&!activePolyMode&&tool!=='select'&&hover&&!altDown
   ?snapDrawingPoint(hover,drawingTargets,unit,points.length===1?[points[0]]:[],viewRad):undefined;
- const previewHover=horizonPicking||cuttingSpans?hover:activePolyMode?polySnap?.point??hover:(drawingSnap?.point??hover)&&fitCarportEnd(drawingSnap?.point??hover!);
+ const ridgeHoverSnap=intent==='ventilator'&&hover&&!altDown?snapToRidgeLine(hover,ridgeSnapLines,unit):undefined;
+ const previewHover=ridgeOnly?(ridgeHoverSnap?.point??hover):horizonPicking||cuttingSpans?hover:activePolyMode?polySnap?.point??hover:(drawingSnap?.point??hover)&&fitCarportEnd(drawingSnap?.point??hover!);
  const activeGuides=editing?dragGuides:activePolyMode?(polySnap?.guides??[]):[];
  const closingSnap=!!polySnap?.closing;
  const measuredDraft=!horizonPicking&&!polygonMode&&points.length===2&&previewHover?rectangleFromThree(points[0],points[1],previewHover,carportWidth===undefined?undefined:carportWidth/base.metersPerPixel!):null;
@@ -468,6 +481,11 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    </BaseImageClip>}
    {!embedded&&base.metersPerPixel&&imageOverlays.filter(o=>o.visible).map(o=>{const p=worldToImage(o,base),k=base.metersPerPixel!;return <image key={o.id} href={o.url} x={p.x-o.width/k/2} y={p.z-o.depth/k/2} width={o.width/k} height={o.depth/k} opacity={o.opacity} transform={`rotate(${-o.yaw*180/Math.PI} ${p.x} ${p.z})`} pointerEvents="none"/>;})}
    <g pointerEvents="none">{!embedded&&hasContext&&base.metersPerPixel&&roofs.map(r=>{const selected=r.id===active.id,worldRect=selected&&editingRoof&&edited?edited:roofRect(r),rect=imageRect(worldRect);return <g key={r.id}><polygon points={poly(rect)} fill={selected?'#1478db14':'#1478db0a'} stroke="white" strokeWidth={5} vectorEffect="non-scaling-stroke"/><polygon points={poly(rect)} fill="none" stroke={selected?'#1478db':'#417f8b'} strokeWidth={2} vectorEffect="non-scaling-stroke"/>{!embedded&&selected&&!editingObject&&corners(rect).map(marker)}{!embedded&&label(corners(rect)[0],r.name)}{!embedded&&selected&&!editingObject&&sizeLabels(rect,worldRect.width,worldRect.depth)}{r.obstacles.map(o=>{const objectSelected=selected&&editingObject&&o.id===activeObjectId,objectWorld=objectSelected&&edited?edited:worldObstacle(o,r),objectRect=imageRect(objectWorld);return <g key={o.id}><polygon points={poly(objectRect)} fill={o.kind==='keepout'?"#cc386322":"#df582822"} stroke="white" strokeWidth={5} vectorEffect="non-scaling-stroke"/><polygon points={poly(objectRect)} fill="none" stroke={o.kind==='keepout'?"#b83761":"#dc4c26"} strokeDasharray={o.kind==='keepout'?"6 3":undefined} strokeWidth={2} vectorEffect="non-scaling-stroke"/>{objectSelected&&corners(objectRect).map(marker)}{objectSelected&&label(corners(objectRect)[0],o.name)}{objectSelected&&sizeLabels(objectRect,objectWorld.width,objectWorld.depth)}</g>;})}</g>;})}
+   {intent==='ventilator'&&ridgeSnapLines.map(([a,b],i)=><g key={'ridge-ref-'+i} data-ridge-reference pointerEvents="none">
+    <line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke="white" strokeWidth={6} vectorEffect="non-scaling-stroke"/>
+    <line x1={a.x} y1={a.z} x2={b.x} y2={b.z} stroke="#c2410c" strokeWidth={2} strokeDasharray="9 6" vectorEffect="non-scaling-stroke"/>
+    {[a,b].map((p,j)=><circle key={j} cx={p.x} cy={p.z} r={3.5*unit} fill="white" stroke="#c2410c" strokeWidth={1.5} vectorEffect="non-scaling-stroke"/>)}
+   </g>)}
    {pendingGeometry&&<g pointerEvents="none"><polygon points={poly(imageRect(pendingGeometry))} fill="#1478db12" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke"/>{corners(imageRect(pendingGeometry)).map(marker)}{sizeLabels(imageRect(pendingGeometry),pendingGeometry.width,pendingGeometry.depth)}</g>}
    {draft&&<><polygon points={poly(draft)} fill="#1478db12" stroke="white" strokeWidth={5} vectorEffect="non-scaling-stroke"/><polygon points={poly(draft)} fill="none" stroke={color} strokeWidth={2} strokeDasharray="8 5" vectorEffect="non-scaling-stroke"/>{sizeLabels(draft,draft.width*base.metersPerPixel!,draft.depth*base.metersPerPixel!)}</>}
    {!horizonPicking&&!polygonMode&&points.length>0&&lineEnd&&<><line x1={points[0].x} y1={points[0].z} x2={lineEnd.x} y2={lineEnd.z} stroke="white" strokeWidth={5} vectorEffect="non-scaling-stroke"/><line x1={points[0].x} y1={points[0].z} x2={lineEnd.x} y2={lineEnd.z} stroke={color} strokeWidth={2} strokeDasharray="8 5" vectorEffect="non-scaling-stroke"/>{label({x:(points[0].x+lineEnd.x)/2,z:(points[0].z+lineEnd.z)/2},format(Math.hypot(points[0].x-lineEnd.x,points[0].z-lineEnd.z)))}</>}
@@ -495,9 +513,9 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
     </g>;
    })}
    </g>
-   {(dragSnap||drawingSnap||polySnap?.target||activeGuides.length>0)&&(()=>{
-    const target=dragSnap??previewHover??drawingSnap?.point;
-    return target?<circle data-drawing-snap cx={target.x} cy={target.z} r={4*unit} fill="white" stroke={activeGuides.length?'#0d9488':color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none"/>:null;
+   {(dragSnap||drawingSnap||polySnap?.target||activeGuides.length>0||ridgeHoverSnap)&&(()=>{
+    const target=dragSnap??previewHover??drawingSnap?.point??ridgeHoverSnap?.point;
+    return target?<circle data-drawing-snap cx={target.x} cy={target.z} r={4*unit} fill="white" stroke={ridgeHoverSnap?'#c2410c':activeGuides.length?'#0d9488':color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none"/>:null;
    })()}
    {editing&&!horizonPicking&&base.metersPerPixel&&(()=>{
     const rect=edited??editRect,cs=corners(imageRect(rect));

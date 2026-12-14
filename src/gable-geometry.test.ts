@@ -5,7 +5,7 @@ import {autoLayout} from './auto-layout';
 import {recalibrateDrawing} from './drawing-calibration';
 import {drawingRegionGeometry} from './drawing-region';
 import {corners,defaultModule,detect,footprint,geometry} from './domain';
-import {gableCustomShell,gableOuterLoop,gablePlanLines,gableSlopeArea,gableSpanHighlightPositions} from './gable-geometry';
+import {gableCustomShell,gableOuterLoop,gablePlanLines,gableSlopeArea,gableSpanHighlightPositions,roofRidgeLines} from './gable-geometry';
 import {layoutSignatureFor,needsLayoutUpdate} from './layout-state';
 import {defaultModuleCatalog,defaultSharedModule,lightweightModuleId,standardModuleId} from './module-library';
 import {layoutShadowSources,neighborShadowCasters} from './neighbor-shadows';
@@ -16,6 +16,7 @@ import {projectStatistics} from './project-statistics';
 import {blankDocument,workspaceFromDocument} from './project-document';
 import {initialRegionForm} from './region-form';
 import {reshapeRegion} from './reshape-region';
+import {ridgeFromAngle} from './ridge-angle';
 import {newRoof,type RoofDesign} from './roof-project';
 import {readModuleLibrary} from './saved-module-library';
 import {reportReadiness} from './scheme-report';
@@ -299,5 +300,39 @@ describe('障碍建筑与仅作遮挡屋面',()=>{
   const migrated=readModuleLibrary(storage);
   expect(migrated.items).toHaveLength(1);
   expect(migrated.items[0].id).toBe('custom-700');
+ });
+});
+
+describe('屋面屋脊线参考（气楼绘制吸附）',()=>{
+ const rect={width:40,depth:20};
+ it('普通双坡返回一条居中的屋脊线',()=>{
+  const p:RoofPitch={kind:'gable',axis:'z',high:-1,percent:10,eave:3.5};
+  const lines=roofRidgeLines(rect,p);
+  expect(lines).toHaveLength(1);
+  expect(lines[0][0].z).toBeCloseTo(0,6);
+  expect(lines[0][1].z).toBeCloseTo(0,6);
+  expect(Math.abs(lines[0][0].x)).toBeCloseTo(20,6);
+  expect(Math.abs(lines[0][1].x)).toBeCloseTo(20,6);
+ });
+ it('连坡屋面每跨各返回一条屋脊线',()=>{
+  const p:RoofPitch={kind:'gable',axis:'z',high:-1,percent:10,eave:3.5,
+   spans:[{start:-10,end:0,percent:10},{start:0,end:10,percent:30}]};
+  const lines=roofRidgeLines(rect,p);
+  expect(lines).toHaveLength(2);
+  expect(lines[0][0].z).toBeCloseTo(-5,6);
+  expect(lines[1][0].z).toBeCloseTo(5,6);
+ });
+ it('自定义斜屋脊返回贴合该方向的单条线',()=>{
+  const ridge=ridgeFromAngle(15,40,20);
+  const p:RoofPitch={kind:'gable',axis:'z',high:-1,percent:10,eave:3.5,ridge};
+  const lines=roofRidgeLines(rect,p);
+  expect(lines).toHaveLength(1);
+  const [a,b]=lines[0];
+  const slope=(b.z-a.z)/(b.x-a.x);
+  expect(slope).toBeCloseTo(Math.tan(15*Math.PI/180),4);
+ });
+ it('平屋面与单坡屋面不返回屋脊线',()=>{
+  expect(roofRidgeLines(rect,undefined as unknown as RoofPitch)).toHaveLength(0);
+  expect(roofRidgeLines(rect,{kind:'single',axis:'z',high:-1,percent:15,eave:3.5})).toHaveLength(0);
  });
 });

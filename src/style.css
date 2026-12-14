@@ -85,3 +85,13 @@
 .ventilator-dialog .ventilator-check{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--pv-text);font-size:12px}
 .ventilator-dialog .ventilator-check input{accent-color:var(--pv-accent);width:15px;height:15px}
 .ventilator-dialog .ventilator-hint{margin-bottom:12px}
+.ventilator-dialog .ventilator-top-hint{margin:-2px 0 10px;color:var(--pv-text-secondary)}
+.ventilator-dialog .ventilator-top-hint+.ventilator-row{margin-top:0}
+
+/* Roof ventilator top layout shown in the layout inspector. */
+.ventilator-layout-panel{margin-top:8px;padding-top:8px;border-top:1px solid var(--pv-border)}
+.ventilator-layout-panel .element-heading{margin-bottom:6px}
+.ventilator-layout-panel .ventilator-check{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;font-size:13px;color:var(--pv-text)}
+.ventilator-layout-panel .ventilator-check input{accent-color:var(--pv-accent);width:15px;height:15px}
+.ventilator-layout-panel .ventilator-top-hint{margin:2px 0 8px;font-size:11px;line-height:1.5;color:var(--pv-text-secondary)}
+.ventilator-layout-panel .workbench-select-row{margin-bottom:2px}

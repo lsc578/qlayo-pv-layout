@@ -4,6 +4,7 @@ import {insetRoof} from './flat-roof-shell';
 import {pitchSkinOffset} from './gable-parapet';
 import type {ShadowCaster} from './panel-occlusion';
 import {gableSpans,maxRoofHeight,roofHeight,spanRidge,type RoofPitch} from './pitched-roof';
+import {fromFrame,makeRidgeFrame} from './ridge-frame';
 import {cross,signedArea,type Footprint} from './polygon';
 
 const EPS=1e-7;
@@ -96,6 +97,19 @@ export function clipLineToPolygon(poly:readonly Point[],axis:'x'|'z',coord:numbe
 }
 
 /** Clipped 2D ridge lines and interior gutter/cut lines for any rectangular, polygonal, or multi-span gable roof. */
+/**
+ * Ridge crease lines in roof-local coordinates, clipped to the footprint.
+ * Custom (rotated) ridges are mapped through their canonical frame first, so
+ * the returned line follows the user-defined ridge exactly; multi-span roofs
+ * return one clipped line per span. Used by the drawing UI to display and snap
+ * to ridges when placing a roof ventilator.
+ */
+export function roofRidgeLines(roof:Footprint,pitch:RoofPitch|undefined):[Point,Point][]{
+ if(!pitch||pitch.kind!=='gable')return [];
+ const frame=makeRidgeFrame(roof,pitch);
+ return gablePlanLines(frame.roof,frame.pitch).ridges.map(([a,b]):[Point,Point]=>[fromFrame(a,frame),fromFrame(b,frame)]);
+}
+
 export function gablePlanLines(roof:Footprint,pitch:RoofPitch){
  const outer=gableOuterLoop(roof);
  const spans=gableSpans(roof,pitch);

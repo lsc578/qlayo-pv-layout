@@ -3,6 +3,7 @@ import {
   newVentilator, validVentilator, ventilatorAxes, ventilatorCenter, ventilatorSlope,
   ventilatorRidgeHeight, ventilatorOutline, ventilatorRect, ventilatorObstacle,
   ventilatorTopArrays, ventilatorKeepouts, ventilatorBodies,
+  DEFAULT_VENTILATOR_OVERHANG,
 } from './roof-ventilator';
 import { defaultPitch, type RoofPitch } from './pitched-roof';
 import { defaultModule, type Obstacle } from './domain';
@@ -101,6 +102,91 @@ describe('roof ventilator model', () => {
     expect(left.columns).toBeGreaterThan(0);
     // Both arrays sit above the roof ridge.
     expect(left.surface!.height).toBeGreaterThan(0);
+  });
+
+  it('cantilevers panels past the eave by the default 30 cm in the non-ridge direction', () => {
+    const base = newVentilator({ x: -5, z: 0 }, { x: 5, z: 0 });
+    base.panels = true; base.followRoof = false; base.slope = 10;
+    base.widthLeft = 4.5; base.widthRight = 4.5;
+    // 4.5 m slope + 0.30 m overhang fits two rows; with no overhang only one fits.
+    const withOverhang = ventilatorTopArrays(base, gable, roof, defaultModule);
+    const noOverhang = ventilatorTopArrays({ ...base, panelOverhang: 0 }, gable, roof, defaultModule);
+    expect(DEFAULT_VENTILATOR_OVERHANG).toBeCloseTo(0.3, 6);
+    expect(withOverhang[0].rows).toBe(2);
+    expect(noOverhang[0].rows).toBe(1);
+    // Outermost panel edge stays within width + overhang measured from the ridge.
+    const rowDepth = defaultModule.length + defaultModule.gap;
+    const outerEdge = 0.15 + withOverhang[0].rows * rowDepth;
+    expect(outerEdge).toBeLessThanOrEqual(base.widthLeft + DEFAULT_VENTILATOR_OVERHANG + 1e-6);
+  });
+
+  it('fills the ridge with groups capped by max-per-row using lateral gap between groups', () => {
+    const v = newVentilator({ x: -5, z: 0 }, { x: 5, z: 0 });
+    v.panels = true; v.widthLeft = 3; v.widthRight = 3;
+    // One group by default: all columns in a single array, module seam unchanged.
+    const auto = ventilatorTopArrays(v, gable, roof, defaultModule);
+    expect(auto).toHaveLength(2); // one per slope
+    expect(auto[0].module!.gap).toBeCloseTo(defaultModule.gap, 6);
+    const perSlope = auto[0].columns;
+
+    // Cap at 3 per group: multiple arrays per slope, each <= 3 columns.
+    const grouped = ventilatorTopArrays({ ...v, panelMaxColumns: 3, panelGap: 0.5 }, gable, roof, defaultModule);
+    const left = grouped.filter(a => a.id.includes('-l-'));
+    expect(left.length).toBeGreaterThan(1);
+    expect(left.every(a => a.columns <= 3)).toBe(true);
+    // Grouping still fills the ridge; larger inter-group gaps may drop one column.
+    const groupedTotal = left.reduce((s, a) => s + a.columns, 0);
+    expect(groupedTotal).toBeGreaterThanOrEqual(perSlope - 2);
+    expect(groupedTotal).toBeLessThanOrEqual(perSlope);
+    // The lateral gap is between groups, never inside a group's module seam.
+    expect(left.every(a => a.module!.gap === defaultModule.gap)).toBe(true);
+    // Groups are spread along the ridge, not stacked at one point.
+    expect(Math.max(...left.map(a => a.x)) - Math.min(...left.map(a => a.x))).toBeGreaterThan(1);
+  });
+
+  it('switches top panel orientation between portrait and landscape', () => {
+    const v = newVentilator({ x: -5, z: 0 }, { x: 5, z: 0 });
+    v.panels = true; v.widthLeft = 5; v.widthRight = 5; v.followRoof = false; v.slope = 10;
+    const portrait = ventilatorTopArrays({ ...v, panelPortrait: true }, gable, roof, defaultModule)[0];
+    const landscape = ventilatorTopArrays({ ...v, panelPortrait: false }, gable, roof, defaultModule)[0];
+    expect(portrait.portrait).toBe(true);
+    expect(landscape.portrait).toBe(false);
+    // Landscape puts the long side along the ridge: each column is wider, so
+    // fewer columns fit, while shallower rows allow more of them down-slope.
+    expect(landscape.columns).toBeLessThan(portrait.columns);
+    expect(landscape.rows).toBeGreaterThan(portrait.rows);
+    // Azimuth still aligns local X with the ridge in both orientations.
+    expect(portrait.azimuth).toBeCloseTo(landscape.azimuth, 6);
+  });
+
+  it('applies roof-style ridge setback and front-back group spacing', () => {
+    const base = newVentilator({ x: -5, z: 0 }, { x: 5, z: 0 });
+    base.panels = true; base.followRoof = false; base.slope = 10;
+    base.widthLeft = 6; base.widthRight = 6; base.panelOverhang = 0;
+    // Wider slope so a larger ridge setback still leaves room for rows.
+    const tight = ventilatorTopArrays({ ...base, panelRidgeEdge: 0.15, panelRowGap: 0 }, gable, roof, defaultModule)[0];
+    const setback = ventilatorTopArrays({ ...base, panelRidgeEdge: 1.0, panelRowGap: 0 }, gable, roof, defaultModule)[0];
+    // Pushing the first row away from the ridge lifts the array centre down-slope
+    // (larger z offset on the left slope) and lowers its surface height.
+    expect(setback.z).toBeGreaterThan(tight.z);
+    expect(setback.surface!.height).toBeLessThan(tight.surface!.height);
+    // Extra front-back spacing is carried through to geometry via rowGap.
+    const grouped = ventilatorTopArrays({ ...base, panelRowGap: 1.2 }, gable, roof, defaultModule)[0];
+    expect(grouped.rowGap).toBeCloseTo(1.2, 6);
+    expect(grouped.rows).toBeLessThanOrEqual(tight.rows);
+  });
+
+  it('validates roof-style top layout fields', () => {
+    const v = newVentilator({ x: -5, z: 0 }, { x: 5, z: 0 });
+    expect(validVentilator({ ...v, panelMaxColumns: 0, panelRidgeEdge: 0, panelRowGap: 0, panelGap: 0, panelOverhang: 0 })).toBe(true);
+    expect(validVentilator({ ...v, panelMaxColumns: 12, panelPortrait: false, panelRidgeEdge: 0.5, panelRowGap: 1, panelGap: 0.3, panelOverhang: 0.3 })).toBe(true);
+    expect(validVentilator({ ...v, panelMaxColumns: 1.5 })).toBe(false);
+    expect(validVentilator({ ...v, panelPortrait: 1 as unknown as boolean })).toBe(false);
+    expect(validVentilator({ ...v, panelMaxColumns: -1 })).toBe(false);
+    expect(validVentilator({ ...v, panelRidgeEdge: -0.1 })).toBe(false);
+    expect(validVentilator({ ...v, panelRowGap: -0.1 })).toBe(false);
+    expect(validVentilator({ ...v, panelGap: -0.1 })).toBe(false);
+    expect(validVentilator({ ...v, panelOverhang: 1.1 })).toBe(false);
   });
 
   it('rotates panel azimuth with a diagonal ridge', () => {

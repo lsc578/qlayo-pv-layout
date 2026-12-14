@@ -49,8 +49,8 @@ it('allows shortened spacing to increase capacity without physical overlap or in
 });
 
 it('keeps complete three-row strips at the capacity limit and rejects invalid modes',()=>{
-  const result=autoLayout({width:200,depth:200},[],{...options,tableRows:3,tilt:0});
-  expect(result.capped).toBe(true);expect(result.count).toBe(9999);
+  const result=autoLayout({width:240,depth:240},[],{...options,tableRows:3,tilt:0});
+  expect(result.capped).toBe(true);expect(result.count).toBe(15999);
   expect(()=>autoLayout({width:30,depth:20},[],{...options,tableRows:MAX_FLAT_TABLE_ROWS+1})).toThrow();
   expect(()=>autoLayout({width:30,depth:20},[],{...options,rowGap:-1,spacingMode:'manual'})).toThrow();
 });
